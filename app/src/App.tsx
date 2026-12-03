@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadDocs } from './lib/chunks'
+import { UNITS, topicQuestion } from './lib/curriculum'
 import { embed, loadEmbedder, queryPrefix } from './lib/embedding'
 import { judge, type Verdict } from './lib/judge'
 import { streamChat, LlmError, type LlmSettings } from './lib/llm'
@@ -10,6 +11,7 @@ interface Turn {
   id: number
   question: string
   stage: string // 진행 상황 문구. 끝나면 ''
+  progress: number | null // 모델 내려받기 진행률(0~100)
   hits: Hit[]
   topCosine: number
   weak: boolean
@@ -19,8 +21,6 @@ interface Turn {
   verdict: Verdict | null
   judgeError: string | null
 }
-
-const EXAMPLES = ['RAG가 뭐야?', 'BM25와 임베딩 검색은 뭐가 달라?', '청크란?', '프롬프트 인젝션을 어떻게 막아?']
 
 const store = {
   get: (k: string, d: string) => {
@@ -48,11 +48,21 @@ export default function App() {
     apiKey: '', // 키는 메모리에만 두고 저장하지 않는다
   })
   const [showSettings, setShowSettings] = useState(false)
+  const [showAbout, setShowAbout] = useState(false)
   const [question, setQuestion] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
+  const [learned, setLearned] = useState<string[]>(() => {
+    try {
+      return JSON.parse(store.get('learned', '[]'))
+    } catch {
+      return []
+    }
+  })
+  const [openUnits, setOpenUnits] = useState<number[]>(UNITS.map((u) => u.no))
   const abortRef = useRef<AbortController | null>(null)
-  const endRef = useRef<HTMLDivElement | null>(null)
+  const paneRef = useRef<HTMLDivElement | null>(null)
   const busy = turns.some((t) => t.stage)
+  const current = turns.find((t) => t.stage)
 
   useEffect(() => {
     loadDocs().then(setDocs).catch((e: Error) => setLoadError(e.message))
@@ -61,15 +71,17 @@ export default function App() {
     store.set('baseUrl', settings.baseUrl)
     store.set('model', settings.model)
   }, [settings.baseUrl, settings.model])
+  useEffect(() => store.set('learned', JSON.stringify(learned)), [learned])
 
-  // 새 질문·답변이 생기면 아래로 따라간다. 사용자가 위로 올려 읽는 중이면 건드리지 않는다
+  // 새 내용이 생기면 결과 창 아래로 따라간다. 위로 올려 읽는 중이면 건드리지 않는다
   const last = turns.at(-1)
   useEffect(() => {
-    const nearBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 160
-    if (nearBottom) endRef.current?.scrollIntoView({ block: 'end' })
+    const el = paneRef.current
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight
   }, [turns.length, last?.answer, last?.stage, last?.verdict])
 
   const bm25 = useMemo(() => new BM25(docs.map((d) => `${d.section} ${d.text}`)), [docs])
+  const byId = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs])
 
   const patch = (id: number, p: Partial<Turn>) =>
     setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)))
@@ -79,10 +91,10 @@ export default function App() {
     if (!reuse) {
       setTurns((ts) => [
         ...ts,
-        { id, question: q, stage: '시작', hits: [], topCosine: 0, weak: false, answer: '', error: null, stopped: false, verdict: null, judgeError: null },
+        { id, question: q, stage: '시작하는 중...', progress: null, hits: [], topCosine: 0, weak: false, answer: '', error: null, stopped: false, verdict: null, judgeError: null },
       ])
     } else {
-      patch(id, { stage: '다시 시도 중…', answer: '', error: null, stopped: false, verdict: null, judgeError: null })
+      patch(id, { stage: '다시 시도하는 중...', answer: '', error: null, stopped: false, verdict: null, judgeError: null })
     }
     const controller = new AbortController()
     abortRef.current = controller
@@ -91,40 +103,47 @@ export default function App() {
       let hits: Hit[] = reuse?.hits ?? []
       let weak = reuse?.weak ?? false
       if (!reuse || !hits.length) {
-        patch(id, { stage: '임베딩 모델 준비 중… (처음 한 번 약 200MB 내려받기)' })
+        patch(id, { stage: '임베딩 모델을 준비하는 중... (처음 한 번 약 200MB)' })
         await loadEmbedder((p) => {
           const info = p as { status?: string; progress?: number; file?: string }
           if (info.status === 'progress' && info.file?.endsWith('.onnx_data')) {
-            patch(id, { stage: `임베딩 모델 내려받는 중… ${Math.round(info.progress ?? 0)}%` })
+            patch(id, { stage: '임베딩 모델을 내려받는 중...', progress: Math.round(info.progress ?? 0) })
           }
         })
-        patch(id, { stage: '자료 검색 중… (벡터 + BM25 → RRF)' })
+        patch(id, { stage: '자료를 찾는 중... (벡터 + BM25 → RRF)', progress: null })
         const [qv] = await embed([queryPrefix(q)])
         const r = hybridSearch(docs, bm25, q, qv)
         hits = r.hits
         weak = r.weak
         patch(id, { hits, weak, topCosine: r.topCosine })
       }
-      patch(id, { stage: `자료 ${hits.length}개로 답변 작성 중…` })
+      patch(id, { stage: `자료 ${hits.length}개로 답변을 쓰는 중...` })
       for await (const piece of streamChat(settings, buildMessages(q, hits, weak), controller.signal)) {
         answer += piece
         patch(id, { answer })
       }
       // 판정. 실패해도 이미 받은 답변은 그대로 둔다
-      patch(id, { stage: '답변 판정 중…' })
+      patch(id, { stage: '답변을 검사하는 중...' })
+      let verdict: Verdict | null = null
       try {
-        patch(id, { verdict: await judge(settings, q, hits, answer, controller.signal) })
+        verdict = await judge(settings, q, hits, answer, controller.signal)
+        patch(id, { verdict })
       } catch (je) {
         if ((je as Error).name === 'AbortError') throw je
         patch(id, { judgeError: (je as Error).message })
       }
+      // 거절이 아닌 답에서 인용된 개념은 '학습함'으로 표시
+      if (!isRefusal(answer) && !verdict?.refusal) {
+        const ids = citedIds(answer, hits)
+        if (ids.length) setLearned((ls) => [...new Set([...ls, ...ids])])
+      }
       patch(id, { stage: '' })
     } catch (e) {
       if ((e as Error).name === 'AbortError') {
-        patch(id, { stage: '', stopped: true })
+        patch(id, { stage: '', progress: null, stopped: true })
       } else {
         const msg = e instanceof LlmError ? e.message : `오류: ${(e as Error).message}`
-        patch(id, { stage: '', error: msg })
+        patch(id, { stage: '', progress: null, error: msg })
       }
     } finally {
       abortRef.current = null
@@ -138,211 +157,356 @@ export default function App() {
     run(text)
   }
 
+  const toggleUnit = (no: number) =>
+    setOpenUnits((os) => (os.includes(no) ? os.filter((x) => x !== no) : [...os, no]))
+
   return (
-    <div className="app">
-      <header className="top">
-        <div className="brand">
-          <h1>과정 학습 도우미</h1>
-          <p className="status">
-            <span className="dot" style={busy ? { background: 'var(--accent)' } : undefined} />
-            {settings.model} · 자료 {docs.length}개
-          </p>
+    <div className="desktop">
+      <div className="window main-window">
+        <div className="title-bar">
+          <span className="title-text">
+            <span className="title-icon" aria-hidden>
+              ?
+            </span>
+            과정 학습 도우미 - [{settings.model}]
+          </span>
+          <span className="title-buttons" aria-hidden>
+            <button tabIndex={-1}>_</button>
+            <button tabIndex={-1}>□</button>
+            <button tabIndex={-1}>×</button>
+          </span>
         </div>
-        <button className="ghost" onClick={() => setShowSettings((v) => !v)} aria-expanded={showSettings}>
-          {showSettings ? '닫기' : '서버 설정'}
-        </button>
-      </header>
+
+        <div className="menu-bar">
+          <button onClick={() => setTurns([])} disabled={busy}>
+            <u>새</u> 질문
+          </button>
+          <button onClick={() => setShowSettings(true)}>
+            <u>서</u>버 설정
+          </button>
+          <button onClick={() => setLearned([])}>
+            진도 <u>초</u>기화
+          </button>
+          <button onClick={() => setShowAbout(true)}>
+            도움말(<u>H</u>)
+          </button>
+        </div>
+
+        <div className="body">
+          <aside className="tree sunken">
+            <div className="tree-root">📁 과정 자료 ({docs.length})</div>
+            {UNITS.map((u) => {
+              const open = openUnits.includes(u.no)
+              return (
+                <div key={u.no}>
+                  <button className="tree-node" onClick={() => toggleUnit(u.no)}>
+                    <span className="pm">{open ? '−' : '+'}</span>
+                    {open ? '📂' : '📁'} {u.no}단원 {u.title}
+                  </button>
+                  {open &&
+                    u.ids.map((id) => {
+                      const d = byId.get(id)
+                      if (!d) return null
+                      return (
+                        <button
+                          key={id}
+                          className="tree-leaf"
+                          disabled={busy}
+                          onClick={() => ask(topicQuestion(d.section))}
+                          title={`"${topicQuestion(d.section)}" 질문하기`}
+                        >
+                          {learned.includes(id) ? '✅' : '📄'} {d.section}
+                        </button>
+                      )
+                    })}
+                </div>
+              )
+            })}
+            <div className="progress-box">
+              <div>학습 진도 {learned.length}/{docs.length || 17}</div>
+              <Blocks value={docs.length ? (learned.length / docs.length) * 100 : 0} />
+            </div>
+          </aside>
+
+          <section className="content">
+            <div className="pane sunken" ref={paneRef}>
+              {loadError && <Dialog icon="✖" text={loadError} />}
+
+              {turns.length === 0 && (
+                <div className="welcome">
+                  <div className="welcome-head">
+                    <span className="big-icon" aria-hidden>
+                      💡
+                    </span>
+                    <div>
+                      <b>과정 학습 도우미에 오신 것을 환영합니다!</b>
+                      <p>
+                        왼쪽 폴더에서 개념을 고르거나 아래 입력란에 질문을 입력하십시오. 답변은 공식 문서 {docs.length}개만
+                        근거로 하며, 답변마다 참고 문서가 표시됩니다.
+                      </p>
+                    </div>
+                  </div>
+                  <fieldset>
+                    <legend>오늘의 팁</legend>
+                    BM25와 임베딩 검색은 무엇이 다를까요? 왼쪽 <b>2단원</b>을 열어 보십시오.
+                  </fieldset>
+                </div>
+              )}
+
+              {turns.map((t, n) => {
+                const refused = isRefusal(t.answer) || !!t.verdict?.refusal
+                const cited = refused ? [] : citedIds(t.answer, t.hits)
+                return (
+                  <article key={t.id} className="entry">
+                    <div className="entry-q">
+                      <span className="entry-no">질문 {n + 1}</span>
+                      {t.question}
+                    </div>
+
+                    {t.weak && (
+                      <Dialog
+                        icon="⚠"
+                        text={`관련 자료를 찾기 어렵습니다. (가장 가까운 자료 유사도 ${t.topCosine.toFixed(3)}, 기준 ${WEAK_COSINE})`}
+                      />
+                    )}
+
+                    {t.answer && (
+                      <div className="entry-a">
+                        {renderAnswer(t.answer, cited)}
+                        {t.stage && <span className="caret">_</span>}
+                      </div>
+                    )}
+
+                    {t.stage && (
+                      <div className="working">
+                        <span className="hourglass" aria-hidden>
+                          ⌛
+                        </span>
+                        {t.stage}
+                        {t.progress !== null && <Blocks value={t.progress} />}
+                      </div>
+                    )}
+                    {t.stopped && <div className="note">사용자가 작업을 취소했습니다.</div>}
+                    {t.error && (
+                      <Dialog icon="✖" text={t.error}>
+                        <button className="btn" onClick={() => run(t.question, t)} disabled={busy}>
+                          다시 시도(R)
+                        </button>
+                      </Dialog>
+                    )}
+
+                    {cited.length > 0 && (
+                      <fieldset className="refs">
+                        <legend>참고 문서</legend>
+                        <ol>
+                          {cited.map((cid) => {
+                            const h = t.hits.find((x) => x.doc.id === cid)!
+                            return (
+                              <li key={cid}>
+                                <a href={h.doc.url} target="_blank" rel="noreferrer">
+                                  {h.doc.section}
+                                </a>{' '}
+                                <span className="dim">({new URL(h.doc.url).hostname})</span>
+                              </li>
+                            )
+                          })}
+                        </ol>
+                      </fieldset>
+                    )}
+
+                    {t.verdict && (
+                      <fieldset className="check">
+                        <legend>답변 검사 결과</legend>
+                        <div className="check-row">
+                          <Box ok={t.verdict.grounded} label="자료에 근거함" />
+                          <Box ok={t.verdict.noHalluc} label="지어낸 내용 없음" />
+                          {t.verdict.refusal ? (
+                            <Box ok label="자료 밖 질문으로 답변 거절" />
+                          ) : (
+                            <Box ok={t.verdict.cited} label="출처 표시함" />
+                          )}
+                          <span className="score">
+                            점수 <b>{t.verdict.score}</b>
+                          </span>
+                        </div>
+                        <Blocks value={t.verdict.score} />
+                        {t.verdict.badIds.length > 0 && <div className="note">없는 자료 번호 인용: {t.verdict.badIds.join(', ')}</div>}
+                        {t.verdict.comment && <div className="dim">{t.verdict.comment}</div>}
+                      </fieldset>
+                    )}
+                    {t.judgeError && <div className="note">검사 실패: {t.judgeError}</div>}
+
+                    {t.hits.length > 0 && (
+                      <details className="hits">
+                        <summary>검색 기록 보기 ({t.hits.length}건)</summary>
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>번호</th>
+                              <th>자료</th>
+                              <th>RRF</th>
+                              <th>벡터</th>
+                              <th>BM25</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {t.hits.map((h) => (
+                              <tr key={h.doc.id}>
+                                <td>{h.doc.id}</td>
+                                <td>{h.doc.section}</td>
+                                <td>{h.rrf.toFixed(4)}</td>
+                                <td>
+                                  {h.vectorRank ?? '-'}위 ({h.cosine.toFixed(3)})
+                                </td>
+                                <td>{h.bm25Rank ?? '-'}위</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </details>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
+
+            <form
+              className="ask"
+              onSubmit={(e) => {
+                e.preventDefault()
+                ask(question)
+              }}
+            >
+              <label htmlFor="q">질문(Q):</label>
+              <input id="q" className="field" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="예: RAG가 뭐야?" />
+              {busy ? (
+                <button type="button" className="btn" onClick={() => abortRef.current?.abort()}>
+                  취소
+                </button>
+              ) : (
+                <button className="btn default" disabled={!question.trim() || !docs.length}>
+                  확인
+                </button>
+              )}
+            </form>
+          </section>
+        </div>
+
+        <div className="status-bar">
+          <span className="status-cell grow">{current ? current.stage : '준비'}</span>
+          <span className="status-cell">자료 {docs.length}개</span>
+          <span className="status-cell">{settings.baseUrl.replace(/^https?:\/\//, '')}</span>
+        </div>
+      </div>
 
       {showSettings && (
-        <section className="settings">
-          <label className="wide">
-            API 주소 (/v1까지)
-            <input value={settings.baseUrl} onChange={(e) => setSettings({ ...settings, baseUrl: e.target.value })} />
-          </label>
-          <label>
-            모델
-            <input value={settings.model} onChange={(e) => setSettings({ ...settings, model: e.target.value })} />
-          </label>
-          <label>
-            API 키 (필요할 때만)
+        <Modal title="서버 설정" onClose={() => setShowSettings(false)}>
+          <div className="form-grid">
+            <label htmlFor="s-url">API 주소(/v1까지):</label>
+            <input id="s-url" className="field" value={settings.baseUrl} onChange={(e) => setSettings({ ...settings, baseUrl: e.target.value })} />
+            <label htmlFor="s-model">모델:</label>
+            <input id="s-model" className="field" value={settings.model} onChange={(e) => setSettings({ ...settings, model: e.target.value })} />
+            <label htmlFor="s-key">API 키:</label>
             <input
+              id="s-key"
+              className="field"
               type="password"
               autoComplete="off"
               value={settings.apiKey}
               onChange={(e) => setSettings({ ...settings, apiKey: e.target.value })}
             />
-          </label>
-          <p className="hint">주소와 모델은 이 브라우저에 저장되고, API 키는 저장하지 않아요. 로컬 Ollama: http://localhost:11434/v1</p>
-        </section>
-      )}
-
-      {loadError && (
-        <div className="banner error" style={{ marginTop: 12 }}>
-          {loadError}
-        </div>
-      )}
-
-      <main className="turns">
-        {turns.length === 0 && (
-          <section className="empty">
-            <h2>무엇이 궁금하세요?</h2>
-            <p>
-              RAG, 임베딩, 검색, 스트리밍, LLM 판정, 프롬프트 인젝션 같은 과정 개념을 공식 문서 {docs.length}개를 근거로
-              답해요. 답에는 출처가 붙어요.
-            </p>
-            <div className="examples">
-              {EXAMPLES.map((ex) => (
-                <button key={ex} onClick={() => ask(ex)} disabled={!docs.length}>
-                  {ex}
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {turns.map((t) => {
-          // 거절 답변의 인용은 근거가 아니므로 출처를 보이지 않는다(정해진 문구가 없어도 판정이 거절이면 숨김)
-          const refused = isRefusal(t.answer) || !!t.verdict?.refusal
-          const cited = refused ? [] : citedIds(t.answer, t.hits)
-          return (
-            <article key={t.id} className="turn">
-              <div className="q">{t.question}</div>
-              {t.weak && (
-                <div className="banner warn">
-                  ⚠ 근거 약함 · 가장 가까운 자료와의 유사도 {t.topCosine.toFixed(3)} (기준 {WEAK_COSINE})
-                </div>
-              )}
-              {t.answer && (
-                <div className="a">
-                  {renderAnswer(t.answer, t.hits, refused)}
-                  {t.stage && <span className="cursor">▍</span>}
-                </div>
-              )}
-              {t.stage && (
-                <div className="progress">
-                  <span className="spinner" />
-                  {t.stage}
-                </div>
-              )}
-              {t.stopped && <div className="small">중지됨</div>}
-              {t.error && (
-                <div className="banner error">
-                  {t.error}
-                  <button className="retry" onClick={() => run(t.question, t)} disabled={busy}>
-                    다시 시도
-                  </button>
-                </div>
-              )}
-              {cited.length > 0 && (
-                <div className="sources">
-                  <span>출처</span>
-                  {cited.map((cid) => {
-                    const h = t.hits.find((x) => x.doc.id === cid)!
-                    return (
-                      <a key={cid} className="chip" href={h.doc.url} target="_blank" rel="noreferrer" title={h.doc.url}>
-                        <b>{cid}</b>
-                        {h.doc.section} ↗
-                      </a>
-                    )
-                  })}
-                </div>
-              )}
-              {t.verdict && (
-                <div className={`badge ${t.verdict.score >= 80 ? 'good' : t.verdict.score >= 50 ? 'mid' : 'bad'}`}>
-                  <div className="row">
-                    <strong>판정 {t.verdict.score}</strong>
-                    <Check ok={t.verdict.grounded} label="근거" />
-                    <Check ok={t.verdict.noHalluc} label="환각 없음" />
-                    {t.verdict.refusal ? <span>거절</span> : <Check ok={t.verdict.cited} label="인용" />}
-                    {t.verdict.badIds.length > 0 && <span className="no">없는 ID {t.verdict.badIds.join(', ')}</span>}
-                  </div>
-                  {t.verdict.comment && <span className="comment">{t.verdict.comment}</span>}
-                </div>
-              )}
-              {t.judgeError && <div className="small">판정 실패: {t.judgeError}</div>}
-              {t.hits.length > 0 && (
-                <details className="hits">
-                  <summary>검색된 자료 {t.hits.length}개 보기</summary>
-                  <ol>
-                    {t.hits.map((h) => (
-                      <li key={h.doc.id}>
-                        <a href={h.doc.url} target="_blank" rel="noreferrer">
-                          <code>{h.doc.id}</code> {h.doc.section}
-                        </a>
-                        <span className="tags">
-                          <span className="tag">RRF {h.rrf.toFixed(4)}</span>
-                          <span className="tag">
-                            벡터 {h.vectorRank ?? '–'}위 · {h.cosine.toFixed(3)}
-                          </span>
-                          <span className="tag">BM25 {h.bm25Rank ?? '–'}위</span>
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-              )}
-            </article>
-          )
-        })}
-        <div ref={endRef} />
-      </main>
-
-      <div className="ask">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            ask(question)
-          }}
-        >
-          <input
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder="과정 개념을 물어보세요"
-            aria-label="질문"
-          />
-          {busy ? (
-            <button type="button" className="stop" onClick={() => abortRef.current?.abort()}>
-              중지
+          </div>
+          <p className="dim">주소와 모델은 이 컴퓨터에 저장됩니다. API 키는 저장되지 않습니다. 로컬 Ollama: http://localhost:11434/v1</p>
+          <div className="dialog-buttons">
+            <button className="btn default" onClick={() => setShowSettings(false)}>
+              확인
             </button>
-          ) : (
-            <button disabled={!question.trim() || !docs.length}>질문</button>
-          )}
-        </form>
-        <p className="foot">검색된 자료만 근거로 답해요. 판정은 같은 모델이 매겨 후할 수 있어요.</p>
+          </div>
+        </Modal>
+      )}
+
+      {showAbout && (
+        <Modal title="과정 학습 도우미 정보" onClose={() => setShowAbout(false)}>
+          <p>
+            <b>과정 학습 도우미</b> 버전 1.0
+          </p>
+          <p>
+            프롬프트 엔지니어링 과정 개념을 공식 문서 근거로 답하는 RAG 챗봇입니다. 질문은 브라우저에서 임베딩해 자료를
+            찾고(벡터 + BM25 → RRF), 지정한 서버의 모델이 답변과 검사를 합니다.
+          </p>
+          <p className="dim">답변 검사는 같은 모델이 하므로 점수가 후할 수 있습니다.</p>
+          <div className="dialog-buttons">
+            <button className="btn default" onClick={() => setShowAbout(false)}>
+              확인
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+/** 윈도우 98식 블록 진행 막대 */
+function Blocks({ value }: { value: number }) {
+  const n = Math.round((Math.max(0, Math.min(100, value)) / 100) * 20)
+  return (
+    <div className="blocks sunken" role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+      {Array.from({ length: n }, (_, i) => (
+        <span key={i} />
+      ))}
+    </div>
+  )
+}
+
+function Box({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <span className="box">
+      <span className={`checkbox ${ok ? 'on' : 'off'}`}>{ok ? '✓' : '✗'}</span>
+      {label}
+    </span>
+  )
+}
+
+function Dialog({ icon, text, children }: { icon: string; text: string; children?: React.ReactNode }) {
+  return (
+    <div className="msg">
+      <span className={`msg-icon ${icon === '⚠' ? 'warn' : 'err'}`}>{icon === '⚠' ? '!' : '×'}</span>
+      <span className="msg-text">{text}</span>
+      {children}
+    </div>
+  )
+}
+
+function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="modal-back" onClick={onClose}>
+      <div className="window modal" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div className="title-bar">
+          <span className="title-text">{title}</span>
+          <span className="title-buttons">
+            <button onClick={onClose} aria-label="닫기">
+              ×
+            </button>
+          </span>
+        </div>
+        <div className="modal-body">{children}</div>
       </div>
     </div>
   )
 }
 
-function Check({ ok, label }: { ok: boolean; label: string }) {
-  return (
-    <span>
-      {label} <span className={ok ? 'ok' : 'no'}>{ok ? '✓' : '✗'}</span>
-    </span>
-  )
-}
-
-/** 답변 속 [SH-001] 표기를 출처 링크 배지로 바꾼다. 검색 결과에 없거나 거절 답변이면 링크 없이 흐리게 둔다. */
-function renderAnswer(answer: string, hits: Hit[], plain: boolean) {
-  // [SH-001], [SH-001, SH-002], [SH-001 | 섹션] 같은 괄호 묶음을 통째로 찾는다
+/** 답변 속 [SH-001] 표기를 각주 번호 ¹ 로 바꾼다. 참고 문서 목록 순서와 같다. 근거가 아닌 번호는 지운다. */
+function renderAnswer(answer: string, cited: string[]) {
   const parts = answer.split(/(\[[^\]\n]*SH-\d{3}[^\]\n]*\])/g)
   return parts.map((p, i) => {
     if (!/^\[.*SH-\d{3}.*\]$/.test(p)) return p
-    const ids = [...p.matchAll(/SH-\d{3}/g)].map((m) => m[0])
-    return ids.map((id, j) => {
-      const h = hits.find((x) => x.doc.id === id)
-      if (!h || plain) {
-        return (
-          <span key={`${i}-${j}`} className="cite plain">
-            {id}
-          </span>
-        )
-      }
-      return (
-        <a key={`${i}-${j}`} className="cite" href={h.doc.url} target="_blank" rel="noreferrer" title={`${h.doc.section} · ${h.doc.url}`}>
-          {id}
-        </a>
-      )
-    })
+    const nums = [...p.matchAll(/SH-\d{3}/g)].map((m) => cited.indexOf(m[0]) + 1).filter((x) => x > 0)
+    if (!nums.length) return null
+    return <sup key={i}>[{nums.join(',')}]</sup>
   })
 }
