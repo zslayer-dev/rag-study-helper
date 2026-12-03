@@ -31,10 +31,25 @@ export function buildMessages(question: string, hits: Hit[], weak: boolean): Cha
   ]
 }
 
-/** 과정과 무관한 질문(유사도가 OFF_TOPIC_COSINE 미만)에 모델 대신 내보내는 고정 안내. 늘 같은 답이 나오게 한다 */
+/** 과정과 무관한 질문(유사도가 OFF_TOPIC_COSINE 미만)에 모델 대신 내보내는 고정 안내. 늘 같은 답이 나오게 한다.
+ *  인사·감사 같은 잡담에는 반갑게 받고, 그 밖의 자료 밖 질문에는 범위를 부드럽게 알려 준다 */
+const TOPICS_HINT =
+  '예를 들어 "RAG가 뭐야?", "BM25와 임베딩 검색은 뭐가 달라?", "청크 크기는 어떻게 정해?", "프롬프트 인젝션은 어떻게 막아?" 같은 질문에 공식 문서를 근거로 답해 드려요. 왼쪽 목록에서 개념을 눌러도 됩니다.'
+
+const SMALL_TALK: { test: RegExp; reply: string }[] = [
+  { test: /^(안녕|하이|hi|hello|헬로|반가|처음 뵙)/i, reply: '안녕하세요! 프롬프트 엔지니어링 과정 학습 도우미예요. 😊' },
+  { test: /(고마|감사|땡큐|thank)/i, reply: '도움이 됐다니 다행이에요!' },
+  { test: /(누구|뭐 할 수|무엇을 할 수|뭘 할 수|할 수 있는)/, reply: '저는 프롬프트 엔지니어링 과정의 개념을 공식 문서 근거로 설명하는 학습 도우미예요.' },
+]
+
 export const OFF_TOPIC_REPLY =
-  '제가 가진 과정 자료에서는 찾지 못했습니다. 이 도우미는 프롬프트 엔지니어링 과정의 개념 질문에 답합니다. ' +
-  'RAG, 청크, 임베딩, BM25·RRF 검색, 스트리밍, 모델 서버, LLM 판정, 프롬프트 인젝션 같은 주제를 물어보세요.'
+  '그 질문은 제가 가진 과정 자료에서는 찾지 못했습니다. 저는 프롬프트 엔지니어링 과정 개념만 다뤄요. ' + TOPICS_HINT
+
+export function offTopicReply(question: string): string {
+  const q = question.trim()
+  const hit = SMALL_TALK.find((s) => s.test.test(q))
+  return hit ? `${hit.reply} ${TOPICS_HINT}` : OFF_TOPIC_REPLY
+}
 
 /** 규칙 4·6이 정한 거절 문구가 답변에 있는지. 판정 LLM의 refusal 판단이 흔들릴 때 코드로 보강한다. */
 export const REFUSAL_PHRASE = '자료에서는 찾지 못했습니다'

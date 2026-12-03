@@ -9,7 +9,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { embed, queryPrefix } from '../src/lib/embedding.ts'
 import { judge, type Verdict } from '../src/lib/judge.ts'
 import { guessKind, streamChat, type LlmSettings } from '../src/lib/llm.ts'
-import { buildMessages, OFF_TOPIC_REPLY } from '../src/lib/prompt.ts'
+import { buildMessages, offTopicReply } from '../src/lib/prompt.ts'
 import { BM25, hybridSearch, WEAK_COSINE, type Doc } from '../src/lib/search.ts'
 
 const QUESTIONS = [
@@ -78,7 +78,7 @@ for (const [i, item] of QUESTIONS.entries()) {
     }
     if (settings && offTopic) {
       // 앱과 같이: 과정과 무관한 질문은 모델을 부르지 않고 고정 안내로 답한다(판정도 하지 않음)
-      row.answer = OFF_TOPIC_REPLY
+      row.answer = offTopicReply(item.text)
       row.skipped = true
     } else if (settings) {
       try {

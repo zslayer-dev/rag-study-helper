@@ -4,7 +4,7 @@ import { UNITS, topicQuestion } from './lib/curriculum'
 import { embed, loadEmbedder, queryPrefix } from './lib/embedding'
 import { judge, type Verdict } from './lib/judge'
 import { listModels, streamChat, LlmError, SERVER_PRESETS, type LlmSettings, type ServerKind } from './lib/llm'
-import { buildMessages, citedIds, isRefusal, OFF_TOPIC_REPLY } from './lib/prompt'
+import { buildMessages, citedIds, isRefusal, offTopicReply } from './lib/prompt'
 import { BM25, hybridSearch, OFF_TOPIC_COSINE, WEAK_COSINE, type Doc, type Hit } from './lib/search'
 
 interface Turn {
@@ -150,7 +150,7 @@ export default function App() {
       // 과정과 무관한 질문은 모델을 부르지 않고 고정 안내로 답한다(작은 모델이 엉뚱한 출처를 다는 것을 막고, 늘 같은 답)
       const top = reuse && reuse.hits.length ? reuse.topCosine : Math.max(...hits.map((h) => h.cosine))
       if (top < OFF_TOPIC_COSINE) {
-        patch(id, { answer: OFF_TOPIC_REPLY, stage: '', progress: null })
+        patch(id, { answer: offTopicReply(q), stage: '', progress: null })
         return
       }
       patch(id, { stage: `자료 ${hits.length}개로 답변을 쓰는 중...` })
@@ -305,7 +305,7 @@ export default function App() {
                       {t.question}
                     </div>
 
-                    {t.weak && (
+                    {t.weak && t.topCosine >= OFF_TOPIC_COSINE && (
                       <Dialog
                         icon="⚠"
                         text={`관련 자료를 찾기 어렵습니다. (가장 가까운 자료 유사도 ${t.topCosine.toFixed(3)}, 기준 ${WEAK_COSINE})`}
