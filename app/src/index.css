@@ -166,3 +166,8 @@ select.field { appearance: auto; border-radius: 0; font: inherit; }
 .fn a:hover, .fn a:focus-visible { background: var(--select); color: #fff; outline: none; }
 .refs li.hot { background: var(--select); color: #fff; }
 .refs li.hot a, .refs li.hot .dim { color: #fff; }
+/* 근거 자료 창 */
+.modal { max-width: 480px; }
+.source-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 6px; }
+.source-text { padding: 8px 10px; max-height: 40vh; overflow: auto; white-space: pre-wrap; line-height: 1.6; }
+.source-url { overflow-wrap: anywhere; margin: 8px 0 0; }

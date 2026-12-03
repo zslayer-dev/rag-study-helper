@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadDocs } from './lib/chunks'
-import { UNITS, topicQuestion } from './lib/curriculum'
+import { UNITS, topicQuestion, unitOf } from './lib/curriculum'
 import { embed, loadEmbedder, queryPrefix } from './lib/embedding'
 import { judge, type Verdict } from './lib/judge'
 import { listModels, streamChat, LlmError, SERVER_PRESETS, type LlmSettings, type ServerKind } from './lib/llm'
@@ -65,6 +65,8 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
   const [hoverRef, setHoverRef] = useState<string | null>(null) // 마우스를 올린 각주(턴id-번호)
+  // 각주·참고 문서를 누르면 띄우는 근거 자료 창. 원문은 사이트마다 iframe을 막아(17개 중 9개) 자료 요약을 보여 주고 원문은 버튼으로 연다
+  const [source, setSource] = useState<{ doc: Doc; n: number } | null>(null)
   // 설정 대화 상자가 열려 있으면 주소가 바뀔 때마다 서버의 모델 목록을 불러온다
   const [serverModels, setServerModels] = useState<string[] | null>(null)
   useEffect(() => {
@@ -194,6 +196,13 @@ export default function App() {
     }
   }
 
+  /** 각주·참고 문서 클릭: 평소엔 근거 자료 창, Ctrl/Shift/가운데 클릭은 브라우저 기본(원문 새 창)대로 둔다 */
+  function openSource(e: React.MouseEvent, doc: Doc, n: number) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return
+    e.preventDefault()
+    setSource({ doc, n })
+  }
+
   function ask(q: string) {
     const text = q.trim()
     if (!text || busy || !docs.length) return
@@ -317,7 +326,7 @@ export default function App() {
 
                     {t.answer && (
                       <div className="entry-a">
-                        {renderAnswer(t.answer, cited, t.hits, (n) => setHoverRef(n ? `${t.id}-${n}` : null))}
+                        {renderAnswer(t.answer, cited, t.hits, (n) => setHoverRef(n ? `${t.id}-${n}` : null), openSource)}
                         {t.stage && <span className="caret">_</span>}
                       </div>
                     )}
@@ -363,7 +372,13 @@ export default function App() {
                             const h = t.hits.find((x) => x.doc.id === cid)!
                             return (
                               <li key={cid} className={hoverRef === `${t.id}-${n + 1}` ? 'hot' : undefined}>
-                                <a href={h.doc.url} target="_blank" rel="noreferrer">
+                                <a
+                                  href={h.doc.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  title="근거 자료 보기 (Ctrl+클릭: 원문을 새 창으로)"
+                                  onClick={(e) => openSource(e, h.doc, n + 1)}
+                                >
                                   {h.doc.section}
                                 </a>{' '}
                                 <span className="dim">({new URL(h.doc.url).hostname})</span>
@@ -547,6 +562,36 @@ export default function App() {
         </Modal>
       )}
 
+      {source && (
+        <Modal title={`근거 자료 [${source.n}] - ${source.doc.id}`} onClose={() => setSource(null)}>
+          <div className="source-head">
+            <span className="big-icon" aria-hidden>
+              📄
+            </span>
+            <div>
+              <b>{source.doc.section}</b>
+              <div className="dim">
+                {unitOf(source.doc.id) ? `${unitOf(source.doc.id)!.no}단원 ${unitOf(source.doc.id)!.title} · ` : ''}
+                {new URL(source.doc.url).hostname}
+              </div>
+            </div>
+          </div>
+          <fieldset>
+            <legend>자료 내용 (원문을 확인해 요약한 것)</legend>
+            <div className="source-text sunken">{source.doc.text}</div>
+          </fieldset>
+          <p className="dim source-url">원문: {source.doc.url}</p>
+          <div className="dialog-buttons">
+            <button className="btn" onClick={() => window.open(source.doc.url, '_blank', 'noopener')}>
+              원문 열기(O)
+            </button>
+            <button className="btn default" onClick={() => setSource(null)} autoFocus>
+              닫기
+            </button>
+          </div>
+        </Modal>
+      )}
+
       {showAbout && (
         <Modal title="과정 학습 도우미 정보" onClose={() => setShowAbout(false)}>
           <p>
@@ -626,7 +671,13 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 /** 답변 속 [SH-001] 표기를 각주 번호로 바꾼다. 번호는 참고 문서 목록 순서와 같다.
  *  각주에 마우스를 올리면 출처 이름이 뜨고 목록의 해당 줄이 강조되며, 누르면 원문을 새 탭으로 연다.
  *  참고 문서로 보이지 않는 번호(거절·근거 약함)는 지우면 문장이 끊기므로 흐린 글씨로 남긴다. */
-function renderAnswer(answer: string, cited: string[], hits: Hit[], onHover: (n: number | null) => void) {
+function renderAnswer(
+  answer: string,
+  cited: string[],
+  hits: Hit[],
+  onHover: (n: number | null) => void,
+  onOpen: (e: React.MouseEvent, doc: Doc, n: number) => void,
+) {
   const parts = answer.split(/(\[[^\]\n]*SH-\d{3}[^\]\n]*\])/g)
   return parts.map((p, i) => {
     if (!/^\[.*SH-\d{3}.*\]$/.test(p)) return p
@@ -643,11 +694,12 @@ function renderAnswer(answer: string, cited: string[], hits: Hit[], onHover: (n:
               href={h.doc.url}
               target="_blank"
               rel="noreferrer"
-              title={`${n}. ${h.doc.section} — ${new URL(h.doc.url).hostname} (누르면 원문이 새 창으로 열립니다)`}
+              title={`${n}. ${h.doc.section} — ${new URL(h.doc.url).hostname} (누르면 근거 자료, Ctrl+클릭은 원문 새 창)`}
               onMouseEnter={() => onHover(n)}
               onMouseLeave={() => onHover(null)}
               onFocus={() => onHover(n)}
               onBlur={() => onHover(null)}
+              onClick={(e) => onOpen(e, h.doc, n)}
             >
               [{n}]
             </a>
