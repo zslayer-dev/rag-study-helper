@@ -58,7 +58,7 @@ function openFrom(cells: Cell[], i: number): Cell[] {
 
 const NUM_COLORS = ['', '#0000c0', '#007000', '#c00000', '#000070', '#700000', '#007070', '#000', '#606060']
 
-export default function BombFinder({ onClose }: { onClose: () => void }) {
+export default function BombFinder({ onClose, hidden = false }: { onClose: () => void; hidden?: boolean }) {
   const [cells, setCells] = useState<Cell[]>(empty)
   const [state, setState] = useState<State>('ready')
   const [seconds, setSeconds] = useState(0)
@@ -74,10 +74,10 @@ export default function BombFinder({ onClose }: { onClose: () => void }) {
   }, [state])
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => !hidden && e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, hidden])
 
   const reset = () => {
     setCells(empty())
@@ -174,7 +174,7 @@ export default function BombFinder({ onClose }: { onClose: () => void }) {
   const pad3 = (n: number) => String(Math.max(-99, n)).padStart(3, '0')
 
   return (
-    <div className="game-back" onMouseDown={onClose}>
+    <div className="game-back" onMouseDown={onClose} style={hidden ? { display: 'none' } : undefined}>
       <div className="window game" role="dialog" aria-label="지뢰찾기" onMouseDown={(e) => e.stopPropagation()}>
         <div className="title-bar">
           <span className="title-text">💣 지뢰찾기</span>

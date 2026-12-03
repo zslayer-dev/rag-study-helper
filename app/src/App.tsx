@@ -51,6 +51,12 @@ const store = {
   },
 }
 
+type GameKey = 'bomb' | 'cards'
+const GAMES: Record<GameKey, { icon: string; label: string }> = {
+  bomb: { icon: '💣', label: '지뢰찾기' },
+  cards: { icon: '🃏', label: '카드 짝 맞추기' },
+}
+
 export default function App() {
   const [docs, setDocs] = useState<Doc[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -77,7 +83,19 @@ export default function App() {
   const [showAbout, setShowAbout] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
-  const [game, setGame] = useState<'bomb' | 'cards' | null>(null) // 바탕화면 미니 게임 창
+  // 바탕화면 미니 게임 창: 열려 있는 게임(opened)과 맨 앞 창(front, null이면 학습 도우미)을 따로 둔다.
+  // 학습 도우미를 앞으로 가져와도 게임은 닫지 않고 숨기기만 해서 하던 판이 남는다
+  const [opened, setOpened] = useState<GameKey[]>([])
+  const [front, setFront] = useState<GameKey | null>(null)
+  const game = front
+  const setGame = (g: GameKey | null) => {
+    if (g) setOpened((o) => (o.includes(g) ? o : [...o, g]))
+    setFront(g)
+  }
+  const closeGame = (g: GameKey) => {
+    setOpened((o) => o.filter((x) => x !== g))
+    setFront((f) => (f === g ? null : f))
+  }
   const [off, setOff] = useState(false) // × → '시스템 종료' 화면. 다시 시작하면 대화는 비우고 진도는 남긴다
   const [hoverRef, setHoverRef] = useState<string | null>(null) // 마우스를 올린 각주(턴id-번호)
   // 각주·참고 문서를 누르면 띄우는 근거 자료 창. 원문은 사이트마다 iframe을 막아(17개 중 9개) 자료 요약을 보여 주고 원문은 버튼으로 연다
@@ -229,7 +247,8 @@ export default function App() {
     setShowHelp(false)
     setConfirmReset(false)
     setSource(null)
-    setGame(null)
+    setOpened([])
+    setFront(null)
     setOff(true)
   }
   function restart() {
@@ -274,15 +293,25 @@ export default function App() {
           </button>
         ))}
       </div>
-      {game === 'bomb' && <BombFinder onClose={() => setGame(null)} />}
-      {game === 'cards' && (
-        <CardMatch onClose={() => setGame(null)} onLearned={(id) => setLearned((ls) => (ls.includes(id) ? ls : [...ls, id]))} />
+      {opened.includes('bomb') && <BombFinder hidden={front !== 'bomb'} onClose={() => closeGame('bomb')} />}
+      {opened.includes('cards') && (
+        <CardMatch
+          hidden={front !== 'cards'}
+          onClose={() => closeGame('cards')}
+          onLearned={(id) => setLearned((ls) => (ls.includes(id) ? ls : [...ls, id]))}
+        />
       )}
       <Taskbar
         tasks={[
           { key: 'app', icon: '❓', label: '과정 학습 도우미', active: !game, onClick: () => setGame(null) },
-          ...(game === 'bomb' ? [{ key: 'bomb', icon: '💣', label: '지뢰찾기', active: true, onClick: () => {} }] : []),
-          ...(game === 'cards' ? [{ key: 'cards', icon: '🃏', label: '카드 짝 맞추기', active: true, onClick: () => {} }] : []),
+          // 게임 버튼: 뒤에 있으면 앞으로, 이미 앞이면 최소화(학습 도우미가 앞으로)
+          ...opened.map((g) => ({
+            key: g,
+            icon: GAMES[g].icon,
+            label: GAMES[g].label,
+            active: front === g,
+            onClick: () => setFront(front === g ? null : g),
+          })),
         ]}
         programs={[
           { icon: '❓', label: '과정 학습 도우미', onClick: () => setGame(null) },

@@ -55,7 +55,15 @@ function deal(pairs: number): Card[] {
   return cards
 }
 
-export default function CardMatch({ onClose, onLearned }: { onClose: () => void; onLearned?: (id: string) => void }) {
+export default function CardMatch({
+  onClose,
+  onLearned,
+  hidden = false,
+}: {
+  onClose: () => void
+  onLearned?: (id: string) => void
+  hidden?: boolean // 다른 창이 앞에 있을 때: 화면에서 숨기되 게임 상태는 유지
+}) {
   const [level, setLevel] = useState<Level>('easy')
   const pairCount = LEVELS[level].pairs
   const [cards, setCards] = useState<Card[]>(() => deal(LEVELS.easy.pairs))
@@ -88,13 +96,17 @@ export default function CardMatch({ onClose, onLearned }: { onClose: () => void;
   }, [started, won])
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => !hidden && e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose, hidden])
+  // 틀린 카드 덮기 타이머는 창이 닫힐 때만 정리한다(숨길 때 지우면 카드가 펼쳐진 채 멈춘다)
+  useEffect(
+    () => () => {
       if (wait.current) clearTimeout(wait.current)
-    }
-  }, [onClose])
+    },
+    [],
+  )
 
   const reset = (lv: Level = level) => {
     if (wait.current) clearTimeout(wait.current)
@@ -137,7 +149,7 @@ export default function CardMatch({ onClose, onLearned }: { onClose: () => void;
 
   const pad3 = (n: number) => String(n).padStart(3, '0')
   return (
-    <div className="game-back" onMouseDown={onClose}>
+    <div className="game-back" onMouseDown={onClose} style={hidden ? { display: 'none' } : undefined}>
       <div className="window game" role="dialog" aria-label="카드 짝 맞추기" onMouseDown={(e) => e.stopPropagation()}>
         <div className="title-bar">
           <span className="title-text">🃏 카드 짝 맞추기</span>
