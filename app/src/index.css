@@ -161,3 +161,8 @@ select.field { appearance: auto; border-radius: 0; font: inherit; }
   .status-cell:last-child { display: none; }
   .ask label { display: none; }
 }
+/* 각주: 누를 수 있게 보이고, 가리키면 참고 문서 줄이 강조된다 */
+.fn a { color: var(--link); text-decoration: none; cursor: pointer; padding: 0 1px; }
+.fn a:hover, .fn a:focus-visible { background: var(--select); color: #fff; outline: none; }
+.refs li.hot { background: var(--select); color: #fff; }
+.refs li.hot a, .refs li.hot .dim { color: #fff; }

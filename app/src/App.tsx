@@ -64,6 +64,7 @@ export default function App() {
   useEffect(() => store.set('judgeKind', judgeKind), [judgeKind])
   const [showSettings, setShowSettings] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
+  const [hoverRef, setHoverRef] = useState<string | null>(null) // 마우스를 올린 각주(턴id-번호)
   // 설정 대화 상자가 열려 있으면 주소가 바뀔 때마다 서버의 모델 목록을 불러온다
   const [serverModels, setServerModels] = useState<string[] | null>(null)
   useEffect(() => {
@@ -316,7 +317,7 @@ export default function App() {
 
                     {t.answer && (
                       <div className="entry-a">
-                        {renderAnswer(t.answer, cited)}
+                        {renderAnswer(t.answer, cited, t.hits, (n) => setHoverRef(n ? `${t.id}-${n}` : null))}
                         {t.stage && <span className="caret">_</span>}
                       </div>
                     )}
@@ -358,10 +359,10 @@ export default function App() {
                       <fieldset className="refs">
                         <legend>참고 문서</legend>
                         <ol>
-                          {cited.map((cid) => {
+                          {cited.map((cid, n) => {
                             const h = t.hits.find((x) => x.doc.id === cid)!
                             return (
-                              <li key={cid}>
+                              <li key={cid} className={hoverRef === `${t.id}-${n + 1}` ? 'hot' : undefined}>
                                 <a href={h.doc.url} target="_blank" rel="noreferrer">
                                   {h.doc.section}
                                 </a>{' '}
@@ -622,14 +623,37 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 /** 답변 속 [SH-001] 표기를 각주 번호 ¹ 로 바꾼다. 참고 문서 목록 순서와 같다. 근거가 아닌 번호는 지운다. */
-function renderAnswer(answer: string, cited: string[]) {
+/** 답변 속 [SH-001] 표기를 각주 번호로 바꾼다. 번호는 참고 문서 목록 순서와 같다.
+ *  각주에 마우스를 올리면 출처 이름이 뜨고 목록의 해당 줄이 강조되며, 누르면 원문을 새 탭으로 연다.
+ *  참고 문서로 보이지 않는 번호(거절·근거 약함)는 지우면 문장이 끊기므로 흐린 글씨로 남긴다. */
+function renderAnswer(answer: string, cited: string[], hits: Hit[], onHover: (n: number | null) => void) {
   const parts = answer.split(/(\[[^\]\n]*SH-\d{3}[^\]\n]*\])/g)
   return parts.map((p, i) => {
     if (!/^\[.*SH-\d{3}.*\]$/.test(p)) return p
     const ids = [...p.matchAll(/SH-\d{3}/g)].map((m) => m[0])
-    const nums = ids.map((id) => cited.indexOf(id) + 1).filter((x) => x > 0)
-    // 참고 문서로 보이지 않는 번호(거절·근거 약함)는 지우면 문장이 끊기므로 흐린 글씨로 남긴다
+    const nums = [...new Set(ids.map((id) => cited.indexOf(id) + 1).filter((x) => x > 0))]
     if (!nums.length) return <span key={i} className="dim">({ids.join(', ')})</span>
-    return <sup key={i}>[{nums.join(',')}]</sup>
+    return (
+      <sup key={i} className="fn">
+        {nums.map((n) => {
+          const h = hits.find((x) => x.doc.id === cited[n - 1])!
+          return (
+            <a
+              key={n}
+              href={h.doc.url}
+              target="_blank"
+              rel="noreferrer"
+              title={`${n}. ${h.doc.section} — ${new URL(h.doc.url).hostname} (누르면 원문이 새 창으로 열립니다)`}
+              onMouseEnter={() => onHover(n)}
+              onMouseLeave={() => onHover(null)}
+              onFocus={() => onHover(n)}
+              onBlur={() => onHover(null)}
+            >
+              [{n}]
+            </a>
+          )
+        })}
+      </sup>
+    )
   })
 }
