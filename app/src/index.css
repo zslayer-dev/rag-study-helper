@@ -83,8 +83,10 @@ a:visited { color: #800080; }
 .big-icon { font-size: 32px; line-height: 1; }
 
 /* 그룹 상자: 실제 border(groove)를 써야 legend 자리에서 선이 끊긴다 */
-fieldset { margin: 8px 0 0; padding: 6px 10px 8px; border: 2px groove var(--light); min-width: 0; }
-legend { padding: 0 4px; }
+fieldset { margin: 8px 0 0; padding: 6px 10px 8px; display: flow-root; border: 2px groove var(--light); min-width: 0; }
+/* 제목은 선 위에 걸치지 않고 상자 안쪽 첫 줄에 둔다(float한 legend는 테두리 안으로 들어온다) */
+legend { float: left; width: 100%; padding: 0 0 4px; margin-bottom: 4px; font-weight: bold; border-bottom: 1px solid var(--shadow); box-shadow: 0 1px var(--light); }
+legend + * { clear: both; }
 .pane fieldset { background: var(--face); }
 
 .entry { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--shadow); box-shadow: 0 1px var(--light); }
