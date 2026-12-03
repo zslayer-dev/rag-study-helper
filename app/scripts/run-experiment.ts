@@ -9,7 +9,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { embed, queryPrefix } from '../src/lib/embedding.ts'
 import { judge, type Verdict } from '../src/lib/judge.ts'
 import { guessKind, streamChat, type LlmSettings } from '../src/lib/llm.ts'
-import { buildMessages } from '../src/lib/prompt.ts'
+import { buildMessages, OFF_TOPIC_REPLY } from '../src/lib/prompt.ts'
 import { BM25, hybridSearch, WEAK_COSINE, type Doc } from '../src/lib/search.ts'
 
 const QUESTIONS = [
@@ -62,11 +62,12 @@ type Row = (typeof QUESTIONS)[number] & {
   answer?: string
   verdict?: Verdict
   error?: string
+  skipped?: boolean // 고정 안내로 답함(모델·판정 생략)
 }
 const rows: Row[] = []
 
 for (const [i, item] of QUESTIONS.entries()) {
-  const { hits, topCosine, weak } = hybridSearch(docs, bm25, item.text, qvs[i])
+  const { hits, topCosine, weak, offTopic } = hybridSearch(docs, bm25, item.text, qvs[i])
   for (let run = 1; run <= (settings ? repeat : 1); run++) {
     const row: Row = {
       ...item,
@@ -75,7 +76,11 @@ for (const [i, item] of QUESTIONS.entries()) {
       weak,
       hits: hits.map((h) => ({ id: h.doc.id, vectorRank: h.vectorRank, bm25Rank: h.bm25Rank })),
     }
-    if (settings) {
+    if (settings && offTopic) {
+      // 앱과 같이: 과정과 무관한 질문은 모델을 부르지 않고 고정 안내로 답한다(판정도 하지 않음)
+      row.answer = OFF_TOPIC_REPLY
+      row.skipped = true
+    } else if (settings) {
       try {
         let answer = ''
         for await (const p of streamChat(settings, buildMessages(item.text, hits, weak), new AbortController().signal)) {
@@ -91,7 +96,7 @@ for (const [i, item] of QUESTIONS.entries()) {
     console.log(
       `${item.q}#${run} ${item.type.padEnd(4)} cos ${topCosine.toFixed(3)}${weak ? ' ⚠' : '  '} ` +
         `top ${row.hits.slice(0, 3).map((h) => h.id).join(',')}` +
-        (row.verdict ? `  판정 ${row.verdict.score} refusal=${row.verdict.refusal}` : '') +
+        (row.skipped ? '  고정 안내(모델 생략)' : '') + (row.verdict ? `  판정 ${row.verdict.score} refusal=${row.verdict.refusal}` : '') +
         (row.error ? `  오류: ${row.error}` : ''),
     )
   }
@@ -118,7 +123,7 @@ const md = [
   '|---|---|---|---|---|---|---|---|---|---|',
   ...rows.map((r) => {
     const v = r.verdict
-    const verdict = v ? `${v.grounded ? '✓' : '✗'}/${v.noHalluc ? '✓' : '✗'}/${v.cited ? '✓' : '✗'}/${v.refusal ? '거절' : '-'}` : (r.error ? '오류' : '')
+    const verdict = v ? `${v.grounded ? '✓' : '✗'}/${v.noHalluc ? '✓' : '✗'}/${v.cited ? '✓' : '✗'}/${v.refusal ? '거절' : '-'}` : (r.error ? '오류' : r.skipped ? '고정 안내' : '')
     return `| ${r.q} | ${r.type} | ${r.text} | ${r.run} | ${r.topCosine.toFixed(3)}${r.weak ? ' ⚠' : ''} | ${r.hits.slice(0, 3).map((h) => h.id).join(', ')} | ${verdict} | ${v?.score ?? ''} |  |  |`
   }),
   '',

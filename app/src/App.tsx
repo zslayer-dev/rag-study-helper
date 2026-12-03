@@ -4,8 +4,8 @@ import { UNITS, topicQuestion } from './lib/curriculum'
 import { embed, loadEmbedder, queryPrefix } from './lib/embedding'
 import { judge, type Verdict } from './lib/judge'
 import { listModels, streamChat, LlmError, SERVER_PRESETS, type LlmSettings, type ServerKind } from './lib/llm'
-import { buildMessages, citedIds, isRefusal } from './lib/prompt'
-import { BM25, hybridSearch, WEAK_COSINE, type Doc, type Hit } from './lib/search'
+import { buildMessages, citedIds, isRefusal, OFF_TOPIC_REPLY } from './lib/prompt'
+import { BM25, hybridSearch, OFF_TOPIC_COSINE, WEAK_COSINE, type Doc, type Hit } from './lib/search'
 
 interface Turn {
   id: number
@@ -147,6 +147,12 @@ export default function App() {
         weak = r.weak
         patch(id, { hits, weak, topCosine: r.topCosine })
       }
+      // 과정과 무관한 질문은 모델을 부르지 않고 고정 안내로 답한다(작은 모델이 엉뚱한 출처를 다는 것을 막고, 늘 같은 답)
+      const top = reuse && reuse.hits.length ? reuse.topCosine : Math.max(...hits.map((h) => h.cosine))
+      if (top < OFF_TOPIC_COSINE) {
+        patch(id, { answer: OFF_TOPIC_REPLY, stage: '', progress: null })
+        return
+      }
       patch(id, { stage: `자료 ${hits.length}개로 답변을 쓰는 중...` })
       for await (const piece of streamChat(s, buildMessages(q, hits, weak), controller.signal)) {
         answer += piece
@@ -163,7 +169,7 @@ export default function App() {
         patch(id, { judgeError: (je as Error).message })
       }
       // 거절이 아닌 답에서 인용된 개념은 '학습함'으로 표시
-      if (!isRefusal(answer) && !verdict?.refusal) {
+      if (!isRefusal(answer) && !verdict?.refusal && !weak) {
         const ids = citedIds(answer, hits)
         if (ids.length) setLearned((ls) => [...new Set([...ls, ...ids])])
       }
@@ -289,7 +295,8 @@ export default function App() {
               )}
 
               {turns.map((t, n) => {
-                const refused = isRefusal(t.answer) || !!t.verdict?.refusal
+                // 거절이거나 근거가 약하면(유사도 기준 미만) 인용을 근거로 보이지 않는다
+                const refused = isRefusal(t.answer) || !!t.verdict?.refusal || t.weak
                 const cited = refused ? [] : citedIds(t.answer, t.hits)
                 return (
                   <article key={t.id} className="entry">
@@ -617,8 +624,10 @@ function renderAnswer(answer: string, cited: string[]) {
   const parts = answer.split(/(\[[^\]\n]*SH-\d{3}[^\]\n]*\])/g)
   return parts.map((p, i) => {
     if (!/^\[.*SH-\d{3}.*\]$/.test(p)) return p
-    const nums = [...p.matchAll(/SH-\d{3}/g)].map((m) => cited.indexOf(m[0]) + 1).filter((x) => x > 0)
-    if (!nums.length) return null
+    const ids = [...p.matchAll(/SH-\d{3}/g)].map((m) => m[0])
+    const nums = ids.map((id) => cited.indexOf(id) + 1).filter((x) => x > 0)
+    // 참고 문서로 보이지 않는 번호(거절·근거 약함)는 지우면 문장이 끊기므로 흐린 글씨로 남긴다
+    if (!nums.length) return <span key={i} className="dim">({ids.join(', ')})</span>
     return <sup key={i}>[{nums.join(',')}]</sup>
   })
 }

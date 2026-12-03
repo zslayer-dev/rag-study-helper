@@ -21,6 +21,9 @@ export const RRF_K = 60 // Elasticsearch rank_constant 기본값 (SH-005)
 export const BM25_K1 = 1.2 // Elasticsearch 기본값 (SH-004)
 export const BM25_B = 0.75
 export const WEAK_COSINE = 0.44 // Q1~Q9 실험(2026-12-03): 답 있음 최저 0.546, 자료 밖 최고 0.340의 중간값
+// 이보다 낮으면 모델을 부르지 않고 정해진 안내로 답한다(인사·날씨·투자처럼 과정과 무관한 질문).
+// 실험값: 날씨 0.183, 비트코인 0.192, "안녕" 0.258, 과제 대리 작성 0.258 / 경계 질문 Q4 0.323, 인젝션 Q9 0.340은 모델에 맡긴다
+export const OFF_TOPIC_COSINE = 0.3
 
 /**
  * 토큰화: 영문·숫자는 소문자 단어 그대로, 한글은 문자 2-gram(한 글자 한글은 버림).
@@ -85,7 +88,7 @@ export function hybridSearch(
   query: string,
   queryVector: number[],
   { candidates = 10, topK = 5 } = {},
-): { hits: Hit[]; topCosine: number; weak: boolean } {
+): { hits: Hit[]; topCosine: number; weak: boolean; offTopic: boolean } {
   const cos = docs.map((d) => dot(d.vector, queryVector))
   const bm = bm25.scores(query)
 
@@ -109,5 +112,5 @@ export function hybridSearch(
   }
   hits.sort((a, b) => b.rrf - a.rrf)
   const topCosine = Math.max(...cos)
-  return { hits: hits.slice(0, topK), topCosine, weak: topCosine < WEAK_COSINE }
+  return { hits: hits.slice(0, topK), topCosine, weak: topCosine < WEAK_COSINE, offTopic: topCosine < OFF_TOPIC_COSINE }
 }

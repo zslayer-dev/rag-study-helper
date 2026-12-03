@@ -31,6 +31,11 @@ export function buildMessages(question: string, hits: Hit[], weak: boolean): Cha
   ]
 }
 
+/** 과정과 무관한 질문(유사도가 OFF_TOPIC_COSINE 미만)에 모델 대신 내보내는 고정 안내. 늘 같은 답이 나오게 한다 */
+export const OFF_TOPIC_REPLY =
+  '제가 가진 과정 자료에서는 찾지 못했습니다. 이 도우미는 프롬프트 엔지니어링 과정의 개념 질문에 답합니다. ' +
+  'RAG, 청크, 임베딩, BM25·RRF 검색, 스트리밍, 모델 서버, LLM 판정, 프롬프트 인젝션 같은 주제를 물어보세요.'
+
 /** 규칙 4·6이 정한 거절 문구가 답변에 있는지. 판정 LLM의 refusal 판단이 흔들릴 때 코드로 보강한다. */
 export const REFUSAL_PHRASE = '자료에서는 찾지 못했습니다'
 export function isRefusal(answer: string): boolean {
