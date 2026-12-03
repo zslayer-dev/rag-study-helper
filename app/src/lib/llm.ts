@@ -11,6 +11,16 @@ export interface LlmSettings {
  *  vLLM은 chat_template_kwargs, Ollama는 reasoning_effort:'none' (2026-12-03 Ollama 0.40.15에서 확인) */
 export const THINKING_OFF = { chat_template_kwargs: { enable_thinking: false }, reasoning_effort: 'none' }
 
+/** 요청 헤더. ngrok 경고 우회 헤더는 ngrok 주소에만 붙인다:
+ *  Ollama 등은 이 헤더를 CORS 허용 목록에 두지 않아 브라우저 사전 요청이 실패한다 (2026-12-03 확인) */
+export function requestHeaders(s: LlmSettings): Record<string, string> {
+  return {
+    'Content-Type': 'application/json',
+    ...(/ngrok/i.test(s.baseUrl) ? { 'ngrok-skip-browser-warning': '1' } : {}),
+    ...(s.apiKey ? { Authorization: `Bearer ${s.apiKey}` } : {}),
+  }
+}
+
 export class LlmError extends Error {
   status: number | null
   constructor(status: number | null, message: string) {
@@ -46,11 +56,7 @@ export async function* streamChat(
   try {
     res = await fetch(`${s.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'ngrok-skip-browser-warning': '1',
-        ...(s.apiKey ? { Authorization: `Bearer ${s.apiKey}` } : {}),
-      },
+      headers: requestHeaders(s),
       body: JSON.stringify({
         model: s.model,
         messages,

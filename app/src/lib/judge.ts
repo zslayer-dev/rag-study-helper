@@ -2,7 +2,7 @@
 // - 직접 수치 채점은 흔들리므로 쓰지 않는다
 // - cited(인용 ID가 실제 검색 결과에 있는지)는 LLM이 아니라 코드로 대조한다
 // - 같은 모델이 자기 답을 판정하면 후하게 볼 수 있다(SH-013). 결론은 사람 점수와 함께 본다
-import { LlmError, THINKING_OFF, type LlmSettings } from './llm.ts'
+import { LlmError, requestHeaders, THINKING_OFF, type LlmSettings } from './llm.ts'
 import { citedIds, isRefusal } from './prompt.ts'
 import type { Hit } from './search.ts'
 
@@ -66,11 +66,7 @@ export async function judge(
   for (const fmt of FORMATS) {
     const res = await fetch(`${s.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'ngrok-skip-browser-warning': '1',
-        ...(s.apiKey ? { Authorization: `Bearer ${s.apiKey}` } : {}),
-      },
+      headers: requestHeaders(s),
       body: JSON.stringify({
         model: s.model,
         messages,
