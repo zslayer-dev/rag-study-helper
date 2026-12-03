@@ -246,3 +246,16 @@ select.field { appearance: auto; border-radius: 0; font: inherit; }
 .cell.open { box-shadow: inset 1px 1px var(--shadow); }
 .cell.boom { background: #f00; }
 .game-foot { font-size: 12px; text-align: center; }
+/* 카드 짝 맞추기 */
+.match-left { font-size: 12px; }
+.cards { display: grid; grid-template-columns: repeat(4, 112px); gap: 6px; }
+.card { height: 72px; padding: 4px 6px; border: 0; cursor: default; background: #000080; color: #fff; display: grid; align-content: center; justify-items: center; gap: 2px; text-align: center;
+  box-shadow: inset -1px -1px var(--dark), inset 1px 1px var(--light), inset -2px -2px var(--shadow), inset 2px 2px var(--hi); }
+.card-back { font: bold 22px/1 'Times New Roman', serif; color: #ffff80; text-shadow: 1px 1px #000; }
+.card.face { background: #fff; color: #000; box-shadow: inset 1px 1px var(--shadow), inset -1px -1px var(--light); }
+.card.face.name .card-text { font-weight: bold; }
+.card-kind { font-size: 10px; color: var(--shadow); }
+.card-text { font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; }
+.card.matched { background: #c8f0c8; }
+.card.miss { background: #ffd0d0; }
+@media (max-width: 520px) { .cards { grid-template-columns: repeat(4, 76px); } .card { height: 84px; } .card-text { font-size: 11px; } }
