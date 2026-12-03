@@ -34,6 +34,16 @@ export function buildMessages(question: string, hits: Hit[], weak: boolean): Cha
   ]
 }
 
+/** 이스터에그: "하늘이 왜 파래?" 류 질문에는 검색·모델 없이 이 영상으로 답한다 */
+const SKY_VIDEO = 'https://www.youtube.com/watch?v=cGu8Zzht1oY&t=150s'
+export function easterEgg(question: string): string | null {
+  const q = question.replace(/\s+/g, '')
+  if (/하늘.*(파랗|파래|파란|푸르|푸른|블루)|why.*sky.*blue/i.test(q)) {
+    return `좋은 질문이에요! 이건 과정 자료 대신 이 영상이 제일 잘 설명해 줘요 🌤️\n${SKY_VIDEO}`
+  }
+  return null
+}
+
 /** 과정과 무관한 질문(유사도가 OFF_TOPIC_COSINE 미만)에 모델 대신 내보내는 고정 안내. 늘 같은 답이 나오게 한다.
  *  인사·감사 같은 잡담에는 반갑게 받고, 그 밖의 자료 밖 질문에는 범위를 부드럽게 알려 준다 */
 const TOPICS_HINT =

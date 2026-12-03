@@ -7,7 +7,7 @@ import { UNITS, topicQuestion, unitOf } from './lib/curriculum'
 import { embed, loadEmbedder, queryPrefix } from './lib/embedding'
 import { judge, type Verdict } from './lib/judge'
 import { listModels, streamChat, LlmError, SERVER_PRESETS, type LlmSettings, type ServerKind } from './lib/llm'
-import { buildMessages, citedIds, isRefusal, offTopicReply } from './lib/prompt'
+import { buildMessages, citedIds, easterEgg, isRefusal, offTopicReply } from './lib/prompt'
 import { BM25, hybridSearch, WEAK_COSINE, type Doc, type Hit } from './lib/search'
 
 interface Turn {
@@ -170,6 +170,13 @@ export default function App() {
     const controller = new AbortController()
     abortRef.current = controller
     let answer = ''
+    // 이스터에그: 검색·모델 없이 바로 답한다
+    const egg = easterEgg(q)
+    if (egg) {
+      patch(id, { answer: egg, stage: '', progress: null })
+      abortRef.current = null
+      return
+    }
     try {
       let hits: Hit[] = reuse?.hits ?? []
       let weak = reuse?.weak ?? false
@@ -1249,7 +1256,7 @@ function renderAnswer(
 ) {
   const parts = answer.split(/(\[[^\]\n]*SH-\d{3}[^\]\n]*\])/g)
   return parts.map((p, i) => {
-    if (!/^\[.*SH-\d{3}.*\]$/.test(p)) return p
+    if (!/^\[.*SH-\d{3}.*\]$/.test(p)) return linkify(p, i)
     const ids = [...p.matchAll(/SH-\d{3}/g)].map((m) => m[0])
     const nums = [...new Set(ids.map((id) => cited.indexOf(id) + 1).filter((x) => x > 0))]
     if (!nums.length) return <span key={i} className="dim">({ids.join(', ')})</span>
@@ -1277,4 +1284,23 @@ function renderAnswer(
       </sup>
     )
   })
+}
+
+/** 답변 글 속 https 주소를 새 창 링크로 바꾼다(이스터에그 등). 모델이 지어낸 주소일 수도 있으니 https만 허용 */
+function linkify(text: string, key: number) {
+  const parts = text.split(/(https:\/\/[^\s)]+)/g)
+  if (parts.length === 1) return text
+  return (
+    <span key={`l${key}`}>
+      {parts.map((p, j) =>
+        /^https:\/\//.test(p) ? (
+          <a key={j} href={p} target="_blank" rel="noreferrer">
+            {p}
+          </a>
+        ) : (
+          p
+        ),
+      )}
+    </span>
+  )
 }
