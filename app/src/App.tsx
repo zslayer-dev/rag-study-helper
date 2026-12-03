@@ -5,7 +5,7 @@ import { embed, loadEmbedder, queryPrefix } from './lib/embedding'
 import { judge, type Verdict } from './lib/judge'
 import { listModels, streamChat, LlmError, SERVER_PRESETS, type LlmSettings, type ServerKind } from './lib/llm'
 import { buildMessages, citedIds, isRefusal, offTopicReply } from './lib/prompt'
-import { BM25, hybridSearch, OFF_TOPIC_COSINE, WEAK_COSINE, type Doc, type Hit } from './lib/search'
+import { BM25, hybridSearch, WEAK_COSINE, type Doc, type Hit } from './lib/search'
 
 interface Turn {
   id: number
@@ -14,6 +14,7 @@ interface Turn {
   progress: number | null // 모델 내려받기 진행률(0~100)
   hits: Hit[]
   topCosine: number
+  offTopic: boolean // 자료 밖 질문 → 모델 없이 고정 안내
   weak: boolean
   answer: string
   error: string | null
@@ -121,7 +122,7 @@ export default function App() {
     if (!reuse) {
       setTurns((ts) => [
         ...ts,
-        { id, question: q, stage: '시작하는 중...', progress: null, hits: [], topCosine: 0, weak: false, answer: '', error: null, stopped: false, verdict: null, judgeError: null },
+        { id, question: q, stage: '시작하는 중...', progress: null, hits: [], topCosine: 0, weak: false, offTopic: false, answer: '', error: null, stopped: false, verdict: null, judgeError: null },
       ])
     } else {
       patch(id, { stage: '다시 시도하는 중...', answer: '', error: null, stopped: false, verdict: null, judgeError: null })
@@ -132,6 +133,7 @@ export default function App() {
     try {
       let hits: Hit[] = reuse?.hits ?? []
       let weak = reuse?.weak ?? false
+      let offTopic = reuse?.offTopic ?? false
       if (!reuse || !hits.length) {
         patch(id, { stage: '임베딩 모델을 준비하는 중... (처음 한 번 약 200MB)' })
         await loadEmbedder((p) => {
@@ -145,11 +147,11 @@ export default function App() {
         const r = hybridSearch(docs, bm25, q, qv)
         hits = r.hits
         weak = r.weak
-        patch(id, { hits, weak, topCosine: r.topCosine })
+        offTopic = r.offTopic
+        patch(id, { hits, weak, offTopic, topCosine: r.topCosine })
       }
       // 과정과 무관한 질문은 모델을 부르지 않고 고정 안내로 답한다(작은 모델이 엉뚱한 출처를 다는 것을 막고, 늘 같은 답)
-      const top = reuse && reuse.hits.length ? reuse.topCosine : Math.max(...hits.map((h) => h.cosine))
-      if (top < OFF_TOPIC_COSINE) {
+      if (offTopic) {
         patch(id, { answer: offTopicReply(q), stage: '', progress: null })
         return
       }
@@ -305,7 +307,7 @@ export default function App() {
                       {t.question}
                     </div>
 
-                    {t.weak && t.topCosine >= OFF_TOPIC_COSINE && (
+                    {t.weak && !t.offTopic && (
                       <Dialog
                         icon="⚠"
                         text={`관련 자료를 찾기 어렵습니다. (가장 가까운 자료 유사도 ${t.topCosine.toFixed(3)}, 기준 ${WEAK_COSINE})`}

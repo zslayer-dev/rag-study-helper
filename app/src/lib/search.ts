@@ -112,5 +112,8 @@ export function hybridSearch(
   }
   hits.sort((a, b) => b.rrf - a.rrf)
   const topCosine = Math.max(...cos)
-  return { hits: hits.slice(0, topK), topCosine, weak: topCosine < WEAK_COSINE, offTopic: topCosine < OFF_TOPIC_COSINE }
+  const weak = topCosine < WEAK_COSINE
+  // 자료 밖: 유사도가 아주 낮거나, 근거가 약한데 자료와 겹치는 낱말이 하나도 없을 때("헐"·"ㅋㅋ"처럼 짧은 입력은 임베딩 점수가 들쭉날쭉하다)
+  const offTopic = topCosine < OFF_TOPIC_COSINE || (weak && bRank.size === 0)
+  return { hits: hits.slice(0, topK), topCosine, weak, offTopic }
 }
