@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import BombFinder from './BombFinder'
 import CardMatch from './CardMatch'
+import Taskbar from './Taskbar'
 import { loadDocs } from './lib/chunks'
 import { UNITS, topicQuestion, unitOf } from './lib/curriculum'
 import { embed, loadEmbedder, queryPrefix } from './lib/embedding'
@@ -277,6 +278,23 @@ export default function App() {
       {game === 'cards' && (
         <CardMatch onClose={() => setGame(null)} onLearned={(id) => setLearned((ls) => (ls.includes(id) ? ls : [...ls, id]))} />
       )}
+      <Taskbar
+        tasks={[
+          { key: 'app', icon: '❓', label: '과정 학습 도우미', active: !game, onClick: () => setGame(null) },
+          ...(game === 'bomb' ? [{ key: 'bomb', icon: '💣', label: '지뢰찾기', active: true, onClick: () => {} }] : []),
+          ...(game === 'cards' ? [{ key: 'cards', icon: '🃏', label: '카드 짝 맞추기', active: true, onClick: () => {} }] : []),
+        ]}
+        programs={[
+          { icon: '❓', label: '과정 학습 도우미', onClick: () => setGame(null) },
+          { icon: '💣', label: '지뢰찾기', onClick: () => setGame('bomb') },
+          { icon: '🃏', label: '카드 짝 맞추기', onClick: () => setGame('cards') },
+        ]}
+        extras={[
+          { icon: '⚙️', label: '서버 설정', onClick: () => setShowSettings(true) },
+          { icon: '📖', label: '사용 방법', onClick: () => setShowHelp(true) },
+        ]}
+        onShutdown={shutDown}
+      />
       <div className="window main-window">
         <div className="title-bar">
           <span className="title-text">

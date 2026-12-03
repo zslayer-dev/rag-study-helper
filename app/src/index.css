@@ -37,7 +37,7 @@ a:visited { color: #800080; }
 
 .desktop { min-height: 100%; padding: 16px; display: flex; justify-content: center; }
 .window { padding: 3px; display: flex; flex-direction: column; }
-.main-window { width: 100%; max-width: 980px; height: calc(100vh - 32px); height: calc(100dvh - 32px); min-height: 480px; }
+.main-window { width: 100%; max-width: 980px; height: calc(100vh - 32px - var(--tb)); height: calc(100dvh - 32px - var(--tb)); min-height: 480px; }
 
 /* 제목 표시줄 */
 .title-bar {
@@ -140,7 +140,7 @@ select.field { appearance: auto; border-radius: 0; font: inherit; }
 .status-cell.grow { flex: 1; min-width: 0; }
 
 /* 대화 상자 */
-.modal-back { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; }
+.modal-back { position: fixed; inset: 0 0 var(--tb); display: grid; place-items: center; padding: 16px; }
 .modal { width: 100%; max-width: 420px; }
 .modal-body { padding: 12px; }
 .modal-body p { margin: 0 0 8px; }
@@ -152,7 +152,7 @@ select.field { appearance: auto; border-radius: 0; font: inherit; }
 /* 좁은 화면: 트리를 위로 */
 @media (max-width: 680px) {
   .desktop { padding: 0; }
-  .main-window { height: 100vh; height: 100dvh; min-height: 0; }
+  .main-window { height: calc(100vh - var(--tb)); height: calc(100dvh - var(--tb)); min-height: 0; }
   .body { flex-direction: column; }
   .tree { width: auto; max-height: 34vh; }
   .status-cell:last-child { display: none; }
@@ -235,7 +235,7 @@ select.field { appearance: auto; border-radius: 0; font: inherit; }
 @media (max-width: 1180px) { .desk-icons { display: none; } }
 
 /* 폭탄 찾기 창 */
-.game-back { position: fixed; inset: 0; display: grid; place-items: center; z-index: 40; padding: 16px; }
+.game-back { position: fixed; inset: 0 0 var(--tb); display: grid; place-items: center; z-index: 40; padding: 16px; }
 .game { width: max-content; }
 .game-body { padding: 8px; display: grid; gap: 8px; }
 .game-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px; background: var(--face); }
@@ -267,3 +267,24 @@ select.field { appearance: auto; border-radius: 0; font: inherit; }
 .card-back { font-size: 15px; letter-spacing: 1px; }
 .card.picked { outline: 2px solid #ffff00; outline-offset: -4px; }
 .level { flex: none; padding: 1px 2px; font-size: 12px; }
+/* 작업 표시줄 */
+:root { --tb: 30px; }
+.taskbar { position: fixed; left: 0; right: 0; bottom: 0; height: var(--tb); z-index: 50; flex-direction: row; align-items: center; gap: 3px; padding: 2px 3px;
+  box-shadow: inset 0 1px var(--hi), inset 0 2px var(--light); }
+.taskbar .btn { min-width: 0; height: 24px; padding: 0 8px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.btn.down { box-shadow: inset 1px 1px var(--dark), inset -1px -1px var(--light), inset 2px 2px var(--shadow), inset -2px -2px var(--hi);
+  background: repeating-conic-gradient(var(--face) 0 25%, var(--light) 0 50%) 0 0 / 2px 2px; }
+.start-btn { flex: none; }
+.tb-sep { width: 2px; height: 22px; border-left: 1px solid var(--shadow); border-right: 1px solid var(--light); flex: none; }
+.tasks { flex: 1; min-width: 0; display: flex; gap: 3px; overflow: hidden; }
+.task { flex: 0 1 160px; overflow: hidden; text-overflow: ellipsis; justify-content: flex-start; }
+.tray { flex: none; height: 24px; display: flex; align-items: center; padding: 0 10px; box-shadow: inset 1px 1px var(--shadow), inset -1px -1px var(--light); font-size: 12px; }
+.start-menu { position: absolute; left: 2px; bottom: calc(var(--tb) - 2px); flex-direction: row; min-width: 220px; padding: 3px; }
+.start-band { width: 24px; background: linear-gradient(0deg, var(--title), var(--title2)); color: #c0c0c0; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; }
+.start-band span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 15px; white-space: nowrap; letter-spacing: 1px; }
+.start-band b { color: #fff; }
+.start-items { flex: 1; display: grid; }
+.start-group { font-size: 11px; color: var(--shadow); padding: 2px 8px 0; }
+.start-item { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 5px 16px 5px 8px; text-align: left; cursor: default; white-space: nowrap; }
+.start-item:hover, .start-item:focus-visible { background: var(--select); color: #fff; outline: none; }
+.start-icon { width: 22px; text-align: center; font-size: 17px; }
