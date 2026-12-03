@@ -1,4 +1,4 @@
-// 바탕화면 미니 게임 '폭탄 찾기': 9×9 판, 폭탄 10개. 첫 칸은 늘 안전하고, 빈칸은 주변을 연쇄로 연다.
+// 바탕화면 미니 게임 '지뢰찾기': 9×9 판, 지뢰 10개. 첫 칸은 늘 안전하고, 빈칸은 주변을 연쇄로 연다.
 // 왼쪽 클릭 열기, 오른쪽 클릭 깃발. 이 앱의 98 창 스타일로 직접 그린 단순한 판이다.
 import { useEffect, useRef, useState } from 'react'
 
@@ -27,7 +27,7 @@ const around = (i: number) => {
   return out
 }
 
-/** 첫 칸(safe)과 그 주변에는 폭탄을 두지 않는다 */
+/** 첫 칸(safe)과 그 주변에는 지뢰을 두지 않는다 */
 function plant(safe: number): Cell[] {
   const cells = empty()
   const banned = new Set([safe, ...around(safe)])
@@ -88,7 +88,7 @@ export default function BombFinder({ onClose }: { onClose: () => void }) {
 
   const over = state === 'won' || state === 'lost'
 
-  /** 여러 칸을 한꺼번에 연다(한 칸 열기와 양쪽 클릭 공용). 폭탄이 있으면 진다 */
+  /** 여러 칸을 한꺼번에 연다(한 칸 열기와 양쪽 클릭 공용). 지뢰이 있으면 진다 */
   const openMany = (idxs: number[]) => {
     let board = cells
     if (state === 'ready') {
@@ -175,9 +175,9 @@ export default function BombFinder({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="game-back" onMouseDown={onClose}>
-      <div className="window game" role="dialog" aria-label="폭탄 찾기" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="window game" role="dialog" aria-label="지뢰찾기" onMouseDown={(e) => e.stopPropagation()}>
         <div className="title-bar">
-          <span className="title-text">💣 폭탄 찾기</span>
+          <span className="title-text">💣 지뢰찾기</span>
           <span className="title-buttons">
             <button onClick={onClose} aria-label="닫기">
               ×
@@ -186,7 +186,7 @@ export default function BombFinder({ onClose }: { onClose: () => void }) {
         </div>
         <div className="game-body">
           <div className="game-head sunken">
-            <span className="led" title="남은 폭탄">
+            <span className="led" title="남은 지뢰">
               {pad3(left)}
             </span>
             <button className="btn" onClick={reset}>
@@ -211,7 +211,7 @@ export default function BombFinder({ onClose }: { onClose: () => void }) {
                     else reveal(i)
                   } else if (e.key === 'f' || e.key === 'F') toggleFlag(i)
                 }}
-                aria-label={c.open ? (c.bomb ? '폭탄' : c.near ? String(c.near) : '빈칸') : c.flag ? '깃발' : '닫힌 칸'}
+                aria-label={c.open ? (c.bomb ? '지뢰' : c.near ? String(c.near) : '빈칸') : c.flag ? '깃발' : '닫힌 칸'}
                 style={c.open && !c.bomb && c.near ? { color: NUM_COLORS[c.near] } : undefined}
               >
                 {c.open
@@ -228,7 +228,7 @@ export default function BombFinder({ onClose }: { onClose: () => void }) {
           </div>
           <div className="game-foot">
             {state === 'won'
-              ? '성공! 모든 폭탄을 찾았습니다.'
+              ? '성공! 모든 지뢰을 찾았습니다.'
               : state === 'lost'
                 ? '펑! [새 게임]을 누르세요.'
                 : '왼쪽: 열기 · 오른쪽: 깃발 · 숫자에 양쪽 같이: 주변 열기'}

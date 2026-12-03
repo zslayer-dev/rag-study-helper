@@ -255,7 +255,7 @@ export default function App() {
       <div className="desk-icons">
         {(
           [
-            ['bomb', '💣', '폭탄 찾기'],
+            ['bomb', '💣', '지뢰찾기'],
             ['cards', '🃏', '카드 짝 맞추기'],
           ] as const
         ).map(([g, glyph, label]) => (
@@ -300,7 +300,7 @@ export default function App() {
               items: [
                 { label: '새 질문', key: 'N', disabled: busy || turns.length === 0, onClick: () => setTurns([]) },
                 'sep',
-                { label: '폭탄 찾기', key: 'B', onClick: () => setGame('bomb') },
+                { label: '지뢰찾기', key: 'M', onClick: () => setGame('bomb') },
                 { label: '카드 짝 맞추기', key: 'C', onClick: () => setGame('cards') },
                 'sep',
                 { label: '끝내기', key: 'X', onClick: shutDown },
