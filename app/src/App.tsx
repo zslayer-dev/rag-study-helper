@@ -64,6 +64,8 @@ export default function App() {
   useEffect(() => store.set('judgeKind', judgeKind), [judgeKind])
   const [showSettings, setShowSettings] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
+  const [showHelp, setShowHelp] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
   const [off, setOff] = useState(false) // × → '시스템 종료' 화면. 다시 시작하면 대화는 비우고 진도는 남긴다
   const [hoverRef, setHoverRef] = useState<string | null>(null) // 마우스를 올린 각주(턴id-번호)
   // 각주·참고 문서를 누르면 띄우는 근거 자료 창. 원문은 사이트마다 iframe을 막아(17개 중 9개) 자료 요약을 보여 주고 원문은 버튼으로 연다
@@ -208,6 +210,8 @@ export default function App() {
     abortRef.current?.abort()
     setShowSettings(false)
     setShowAbout(false)
+    setShowHelp(false)
+    setConfirmReset(false)
     setSource(null)
     setOff(true)
   }
@@ -246,20 +250,37 @@ export default function App() {
           </span>
         </div>
 
-        <div className="menu-bar">
-          <button onClick={() => setTurns([])} disabled={busy}>
-            <u>새</u> 질문
-          </button>
-          <button onClick={() => setShowSettings(true)}>
-            <u>서</u>버 설정
-          </button>
-          <button onClick={() => setLearned([])}>
-            진도 <u>초</u>기화
-          </button>
-          <button onClick={() => setShowAbout(true)}>
-            도움말(<u>H</u>)
-          </button>
-        </div>
+        <MenuBar
+          menus={[
+            {
+              title: '파일',
+              key: 'F',
+              items: [
+                { label: '새 질문', key: 'N', disabled: busy || turns.length === 0, onClick: () => setTurns([]) },
+                'sep',
+                { label: '끝내기', key: 'X', onClick: shutDown },
+              ],
+            },
+            {
+              title: '도구',
+              key: 'T',
+              items: [
+                { label: '서버 설정...', key: 'S', onClick: () => setShowSettings(true) },
+                'sep',
+                { label: '학습 진도 초기화...', key: 'R', disabled: learned.length === 0, onClick: () => setConfirmReset(true) },
+              ],
+            },
+            {
+              title: '도움말',
+              key: 'H',
+              items: [
+                { label: '사용 방법', key: 'H', onClick: () => setShowHelp(true) },
+                'sep',
+                { label: '과정 학습 도우미 정보', key: 'A', onClick: () => setShowAbout(true) },
+              ],
+            },
+          ]}
+        />
 
         <div className="body">
           <aside className="tree sunken">
@@ -608,6 +629,73 @@ export default function App() {
         </Modal>
       )}
 
+      {confirmReset && (
+        <Modal title="학습 진도 초기화" onClose={() => setConfirmReset(false)}>
+          <div className="confirm-body">
+            <span className="q-icon" aria-hidden>
+              ?
+            </span>
+            <p>
+              학습한 개념 {learned.length}개의 기록을 모두 지우시겠습니까?
+              <br />
+              <span className="dim">대화 내용과 서버 설정은 그대로 남습니다.</span>
+            </p>
+          </div>
+          <div className="dialog-buttons center">
+            <button
+              className="btn default"
+              autoFocus
+              onClick={() => {
+                setLearned([])
+                setConfirmReset(false)
+              }}
+            >
+              예(<u>Y</u>)
+            </button>
+            <button className="btn" onClick={() => setConfirmReset(false)}>
+              아니요(<u>N</u>)
+            </button>
+          </div>
+          <KeyShortcuts
+            map={{
+              y: () => {
+                setLearned([])
+                setConfirmReset(false)
+              },
+              n: () => setConfirmReset(false),
+            }}
+          />
+        </Modal>
+      )}
+
+      {showHelp && (
+        <Modal title="사용 방법" onClose={() => setShowHelp(false)}>
+          <fieldset>
+            <legend>질문하기</legend>
+            왼쪽 폴더에서 개념을 누르거나, 아래 질문(Q) 입력란에 직접 입력하고 [확인]을 누릅니다. 답변 중에는 [취소]로 멈출 수
+            있습니다.
+          </fieldset>
+          <fieldset>
+            <legend>근거 확인하기</legend>
+            답변의 각주 [1]이나 참고 문서를 누르면 근거 자료 창이 열립니다. Ctrl+클릭하면 원문이 새 창으로 열립니다. 답변 검사
+            결과는 다른 모델이 답변을 검사한 점수입니다.
+          </fieldset>
+          <fieldset>
+            <legend>학습 진도</legend>
+            답변에 인용된 개념은 왼쪽 목록에 ✅로 표시되고 진도 막대가 찹니다. 도구 → 학습 진도 초기화로 지울 수 있습니다.
+          </fieldset>
+          <fieldset>
+            <legend>단축키</legend>
+            Alt+F 파일 · Alt+T 도구 · Alt+H 도움말 · 메뉴가 열린 상태에서 밑줄 글자 · Esc 닫기
+          </fieldset>
+          <div className="dialog-buttons">
+            <button className="btn default" onClick={() => setShowHelp(false)} autoFocus>
+              확인
+            </button>
+          </div>
+        </Modal>
+      )}
+
       {showAbout && (
         <Modal title="과정 학습 도우미 정보" onClose={() => setShowAbout(false)}>
           <p>
@@ -627,6 +715,137 @@ export default function App() {
       )}
     </div>
   )
+}
+
+type MenuItem = { label: string; key: string; onClick: () => void; disabled?: boolean } | 'sep'
+interface Menu {
+  title: string
+  key: string // Alt+key로 연다
+  items: MenuItem[]
+}
+
+/** 밑줄 글자 표시: "새 질문" + N → 새 질문(N) */
+const Accel = ({ label, k }: { label: string; k: string }) => (
+  <>
+    {label}(<u>{k}</u>)
+  </>
+)
+
+/** 98식 메뉴 막대. 누르면 펼쳐지고, 열린 상태에선 다른 메뉴 위로 마우스만 옮겨도 바뀐다.
+ *  Alt+글자로 열고, 열린 메뉴에선 밑줄 글자·위아래 화살표·Enter·Esc가 된다 */
+function MenuBar({ menus }: { menus: Menu[] }) {
+  const [open, setOpen] = useState<number | null>(null)
+  const [cursor, setCursor] = useState(-1)
+  const barRef = useRef<HTMLDivElement | null>(null)
+
+  const openAt = (i: number | null) => {
+    setOpen(i)
+    setCursor(-1)
+  }
+  const run = (it: MenuItem) => {
+    if (it === 'sep' || it.disabled) return
+    openAt(null)
+    it.onClick()
+  }
+
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if (barRef.current && !barRef.current.contains(e.target as Node)) openAt(null)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey) {
+        const i = menus.findIndex((m) => m.key.toLowerCase() === e.key.toLowerCase())
+        if (i >= 0) {
+          e.preventDefault()
+          openAt(i)
+        }
+        return
+      }
+      if (open === null) return
+      const items = menus[open].items
+      const usable = items.map((it, i) => (it !== 'sep' && !it.disabled ? i : -1)).filter((i) => i >= 0)
+      if (e.key === 'Escape') openAt(null)
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        openAt((open + (e.key === 'ArrowRight' ? 1 : menus.length - 1)) % menus.length)
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const pos = usable.indexOf(cursor)
+        const next = e.key === 'ArrowDown' ? usable[(pos + 1) % usable.length] : usable[(pos - 1 + usable.length) % usable.length]
+        setCursor(next ?? -1)
+      } else if (e.key === 'Enter' && cursor >= 0) {
+        e.preventDefault()
+        run(items[cursor])
+      } else {
+        const it = items.find((x) => x !== 'sep' && x.key.toLowerCase() === e.key.toLowerCase())
+        if (it) {
+          e.preventDefault()
+          run(it)
+        }
+      }
+    }
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  })
+
+  return (
+    <div className="menu-bar" ref={barRef} role="menubar">
+      {menus.map((m, i) => (
+        <div key={m.title} className="menu">
+          <button
+            className={`menu-title${open === i ? ' open' : ''}`}
+            onMouseDown={(e) => {
+              e.preventDefault()
+              openAt(open === i ? null : i)
+            }}
+            onMouseEnter={() => open !== null && open !== i && openAt(i)}
+            aria-haspopup="menu"
+            aria-expanded={open === i}
+          >
+            <Accel label={m.title} k={m.key} />
+          </button>
+          {open === i && (
+            <div className="menu-list window" role="menu">
+              {m.items.map((it, j) =>
+                it === 'sep' ? (
+                  <div key={j} className="menu-sep" role="separator" />
+                ) : (
+                  <button
+                    key={it.label}
+                    role="menuitem"
+                    className={`menu-item${cursor === j ? ' active' : ''}`}
+                    disabled={it.disabled}
+                    onMouseEnter={() => setCursor(j)}
+                    onClick={() => run(it)}
+                  >
+                    <Accel label={it.label.replace(/\.\.\.$/, '')} k={it.key} />
+                    {it.label.endsWith('...') ? '...' : ''}
+                  </button>
+                ),
+              )}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** 확인 창 등에서 글자 키로 버튼을 누르게 한다(예: Y/N) */
+function KeyShortcuts({ map }: { map: Record<string, () => void> }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const f = map[e.key.toLowerCase()]
+      if (f && !e.altKey && !e.ctrlKey) f()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+  return null
 }
 
 /** × 버튼을 누르면 나오는 '시스템 종료' 화면. R이나 Enter로 다시 시작 */

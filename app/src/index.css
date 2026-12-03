@@ -53,9 +53,6 @@ a:visited { color: #800080; }
 
 /* 메뉴 */
 .menu-bar { display: flex; flex-wrap: wrap; padding: 2px 0; border-bottom: 1px solid var(--shadow); box-shadow: 0 1px var(--light); }
-.menu-bar button { background: none; border: 0; padding: 2px 8px; cursor: default; }
-.menu-bar button:hover:not(:disabled) { background: var(--select); color: #fff; }
-.menu-bar button:disabled { color: var(--shadow); text-shadow: 1px 1px var(--light); }
 
 .body { flex: 1; min-height: 0; display: flex; gap: 4px; padding: 4px 2px; }
 
@@ -182,3 +179,18 @@ select.field { appearance: auto; border-radius: 0; font: inherit; }
 .night-window::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #c0a000; }
 .night-window::after { content: ''; position: absolute; left: 0; right: 0; top: 55%; height: 2px; background: #c0a000; }
 .moon { position: absolute; left: 4px; top: 6px; width: 11px; height: 11px; border-radius: 50%; box-shadow: 3px 2px 0 0 #ffff00; }
+/* 98식 드롭다운 메뉴 */
+.menu { position: relative; }
+.menu-bar .menu-title { background: none; border: 0; padding: 2px 8px; cursor: default; }
+.menu-bar .menu-title:hover { background: none; color: inherit; box-shadow: inset -1px -1px var(--shadow), inset 1px 1px var(--light); }
+.menu-bar .menu-title.open, .menu-bar .menu-title.open:hover { box-shadow: inset 1px 1px var(--shadow), inset -1px -1px var(--light); }
+.menu-list { position: absolute; top: 100%; left: 0; z-index: 20; min-width: 190px; padding: 3px; }
+.menu-item { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 3px 24px 3px 20px; white-space: nowrap; cursor: default; }
+.menu-item.active:not(:disabled), .menu-item:hover:not(:disabled) { background: var(--select); color: #fff; }
+.menu-item:disabled { color: var(--shadow); text-shadow: 1px 1px var(--light); }
+.menu-sep { height: 2px; margin: 3px 2px; border-top: 1px solid var(--shadow); border-bottom: 1px solid var(--light); }
+/* 질문 아이콘 확인 창 */
+.confirm-body { display: flex; align-items: center; gap: 14px; padding: 4px 4px 0; }
+.confirm-body p { margin: 0; }
+.q-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #fff; color: #000080; font: bold 20px/1 'Times New Roman', serif; border: 1px solid #000080; box-shadow: 1px 1px 0 #808080; }
+.modal fieldset + fieldset { margin-top: 6px; }
