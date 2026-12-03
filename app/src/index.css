@@ -82,8 +82,9 @@ a:visited { color: #800080; }
 .welcome-head p { margin: 4px 0 0; }
 .big-icon { font-size: 32px; line-height: 1; }
 
-fieldset { border: 0; margin: 8px 0 0; padding: 10px 10px 8px; box-shadow: inset -1px -1px var(--light), inset 1px 1px var(--shadow), inset -2px -2px var(--shadow), inset 2px 2px var(--light); }
-legend { padding: 0 3px; }
+/* 그룹 상자: 실제 border(groove)를 써야 legend 자리에서 선이 끊긴다 */
+fieldset { margin: 8px 0 0; padding: 6px 10px 8px; border: 2px groove var(--light); min-width: 0; }
+legend { padding: 0 4px; }
 .pane fieldset { background: var(--face); }
 
 .entry { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--shadow); box-shadow: 0 1px var(--light); }
