@@ -144,6 +144,8 @@ legend { padding: 0 3px; }
 .modal-body { padding: 12px; }
 .modal-body p { margin: 0 0 8px; }
 .form-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; margin-bottom: 10px; }
+.kinds { margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.radio { display: inline-flex; align-items: center; gap: 4px; }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 
 /* 좁은 화면: 트리를 위로 */

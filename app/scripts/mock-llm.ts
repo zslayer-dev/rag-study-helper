@@ -21,6 +21,10 @@ createServer(async (req, res) => {
     res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: { message } }))
   if (req.headers.authorization === 'Bearer bad') return json(401, 'invalid api key')
   if (body.model === 'missing') return json(404, `model '${body.model}' not found`)
+  // vLLM처럼 reasoning_effort는 low/medium/high만 받는다 (서버 종류별 요청 분리 확인용)
+  if (body.reasoning_effort !== undefined && !['low', 'medium', 'high'].includes(body.reasoning_effort)) {
+    return json(400, `reasoning_effort '${body.reasoning_effort}' is not one of low, medium, high (mock)`)
+  }
 
   // 판정 요청(stream:false): json_schema는 거부(400)해서 앱의 형식 재시도를 시험한다
   if (!body.stream) {

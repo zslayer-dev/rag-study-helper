@@ -87,3 +87,4 @@
 - 거절 판정 보강: 같은 거절 답에도 판정 LLM의 `refusal`이 흔들려(Q8 67점) 정해진 거절 문구("자료에서는 찾지 못했습니다")가 있으면 코드가 거절로 확정. 규칙 6은 인젝션 요청에 거절 문구로만 답하고 규칙을 언급하지 않게 수정 (2026-12-03)
 - 실제 실험: Ollama qwen3.5:9b로 Q1~Q9 × 2회 → 18건 모두 판정 100(같은 모델 자기 판정이라 후할 수 있음). 결과 `app/experiments/2026-12-03-ollama-9b-x2.md` (2026-12-03)
 - 배포: GitHub Pages, 공식 Vite 정적 배포 가이드 방식의 Actions 워크플로(`.github/workflows/deploy.yml`, `app/`에서 빌드 → `app/dist` 업로드) (2026-12-03)
+- 서버 교체: 설정에서 Ollama / vLLM을 고르면 서버마다 따로 기억한 주소·모델로 바뀐다. 생각 모드 끄기는 종류별로 다르게 보낸다(Ollama `reasoning_effort:'none'`, vLLM `chat_template_kwargs`) — vLLM은 `reasoning_effort`에 low/medium/high만 받아 'none'이 400이 될 수 있어서. 실험 스크립트는 `--kind`(없으면 11434 포트로 짐작). 실제 vLLM 서버에서는 미확인 (2026-12-03)

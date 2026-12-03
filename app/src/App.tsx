@@ -3,7 +3,7 @@ import { loadDocs } from './lib/chunks'
 import { UNITS, topicQuestion } from './lib/curriculum'
 import { embed, loadEmbedder, queryPrefix } from './lib/embedding'
 import { judge, type Verdict } from './lib/judge'
-import { streamChat, LlmError, type LlmSettings } from './lib/llm'
+import { streamChat, LlmError, SERVER_PRESETS, type LlmSettings, type ServerKind } from './lib/llm'
 import { buildMessages, citedIds, isRefusal } from './lib/prompt'
 import { BM25, hybridSearch, WEAK_COSINE, type Doc, type Hit } from './lib/search'
 
@@ -42,11 +42,16 @@ const store = {
 export default function App() {
   const [docs, setDocs] = useState<Doc[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [settings, setSettings] = useState<LlmSettings>({
-    baseUrl: store.get('baseUrl', 'http://localhost:11434/v1'),
-    model: store.get('model', 'qwen3.5:4b'),
-    apiKey: '', // 키는 메모리에만 두고 저장하지 않는다
+  // 서버 종류마다 주소·모델을 따로 기억한다. 키는 메모리에만 두고 저장하지 않는다
+  const loadServer = (kind: ServerKind): LlmSettings => ({
+    kind,
+    baseUrl: store.get(`${kind}.baseUrl`, SERVER_PRESETS[kind].baseUrl),
+    model: store.get(`${kind}.model`, SERVER_PRESETS[kind].model),
+    apiKey: '',
   })
+  const [settings, setSettings] = useState<LlmSettings>(() =>
+    loadServer(store.get('kind', 'ollama') === 'vllm' ? 'vllm' : 'ollama'),
+  )
   const [showSettings, setShowSettings] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
   const [question, setQuestion] = useState('')
@@ -68,9 +73,10 @@ export default function App() {
     loadDocs().then(setDocs).catch((e: Error) => setLoadError(e.message))
   }, [])
   useEffect(() => {
-    store.set('baseUrl', settings.baseUrl)
-    store.set('model', settings.model)
-  }, [settings.baseUrl, settings.model])
+    store.set('kind', settings.kind)
+    store.set(`${settings.kind}.baseUrl`, settings.baseUrl)
+    store.set(`${settings.kind}.model`, settings.model)
+  }, [settings.kind, settings.baseUrl, settings.model])
   useEffect(() => store.set('learned', JSON.stringify(learned)), [learned])
 
   // 새 내용이 생기면 결과 창 아래로 따라간다. 위로 올려 읽는 중이면 건드리지 않는다
@@ -168,7 +174,7 @@ export default function App() {
             <span className="title-icon" aria-hidden>
               ?
             </span>
-            과정 학습 도우미 - [{settings.model}]
+            과정 학습 도우미 - [{settings.kind === 'vllm' ? 'vLLM' : 'Ollama'}: {settings.model}]
           </span>
           <span className="title-buttons" aria-hidden>
             <button tabIndex={-1}>_</button>
@@ -401,6 +407,20 @@ export default function App() {
 
       {showSettings && (
         <Modal title="서버 설정" onClose={() => setShowSettings(false)}>
+          <fieldset className="kinds">
+            <legend>서버 종류</legend>
+            {(Object.keys(SERVER_PRESETS) as ServerKind[]).map((k) => (
+              <label key={k} className="radio">
+                <input
+                  type="radio"
+                  name="kind"
+                  checked={settings.kind === k}
+                  onChange={() => setSettings({ ...loadServer(k), apiKey: settings.apiKey })}
+                />
+                {SERVER_PRESETS[k].label}
+              </label>
+            ))}
+          </fieldset>
           <div className="form-grid">
             <label htmlFor="s-url">API 주소(/v1까지):</label>
             <input id="s-url" className="field" value={settings.baseUrl} onChange={(e) => setSettings({ ...settings, baseUrl: e.target.value })} />
@@ -416,8 +436,19 @@ export default function App() {
               onChange={(e) => setSettings({ ...settings, apiKey: e.target.value })}
             />
           </div>
-          <p className="dim">주소와 모델은 이 컴퓨터에 저장됩니다. API 키는 저장되지 않습니다. 로컬 Ollama: http://localhost:11434/v1</p>
+          <p className="dim">
+            {settings.kind === 'vllm'
+              ? 'vLLM: 서버 실행 시 --reasoning-parser qwen3, --allowed-origins에 이 페이지 주소를 넣으십시오. ngrok 주소는 https://xxxx.ngrok-free.app/v1 처럼 /v1까지 입력합니다.'
+              : 'Ollama: 브라우저에서 쓰려면 OLLAMA_ORIGINS에 이 페이지 주소를 넣고 Ollama를 다시 시작하십시오.'}
+          </p>
+          <p className="dim">서버마다 주소와 모델을 따로 기억합니다. API 키는 저장되지 않습니다.</p>
           <div className="dialog-buttons">
+            <button
+              className="btn"
+              onClick={() => setSettings({ ...settings, baseUrl: SERVER_PRESETS[settings.kind].baseUrl, model: SERVER_PRESETS[settings.kind].model })}
+            >
+              기본값(D)
+            </button>
             <button className="btn default" onClick={() => setShowSettings(false)}>
               확인
             </button>

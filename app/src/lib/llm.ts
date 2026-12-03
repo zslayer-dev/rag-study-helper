@@ -1,15 +1,30 @@
 // OpenAI 호환 /chat/completions 스트리밍 클라이언트 (vLLM, Ollama 등 공통).
 import type { ChatMessage } from './prompt.ts'
 
+export type ServerKind = 'ollama' | 'vllm'
+
 export interface LlmSettings {
+  kind: ServerKind
   baseUrl: string // '/v1'까지. 예: https://xxxx.ngrok-free.app/v1
   model: string
   apiKey: string // 메모리에만 둔다. 저장하지 않는다
 }
 
-/** Qwen3.5 생각 모드 끄기 (SH-011). 서버마다 받는 키가 달라 둘 다 보낸다:
- *  vLLM은 chat_template_kwargs, Ollama는 reasoning_effort:'none' (2026-12-03 Ollama 0.40.15에서 확인) */
-export const THINKING_OFF = { chat_template_kwargs: { enable_thinking: false }, reasoning_effort: 'none' }
+/** 서버 종류별 기본값. 설정 화면에서 종류를 바꾸면 이 값으로 채운다 */
+export const SERVER_PRESETS: Record<ServerKind, { label: string; baseUrl: string; model: string }> = {
+  ollama: { label: 'Ollama (로컬)', baseUrl: 'http://localhost:11434/v1', model: 'qwen3.5:9b' },
+  vllm: { label: 'vLLM (OpenAI 호환)', baseUrl: 'http://localhost:8000/v1', model: 'Qwen/Qwen3.5-4B' },
+}
+
+/** 주소만 보고 종류를 짐작한다(실험 스크립트용). 11434 포트면 Ollama, 아니면 vLLM */
+export const guessKind = (baseUrl: string): ServerKind => (/:11434\b/.test(baseUrl) ? 'ollama' : 'vllm')
+
+/** Qwen3.5 생각 모드 끄기 (SH-011). 서버마다 받는 키가 다르다:
+ *  - vLLM: chat_template_kwargs.enable_thinking=false (모델 카드). reasoning_effort는 low/medium/high만 받아 'none'은 거부될 수 있어 보내지 않는다
+ *  - Ollama: chat_template_kwargs를 무시하므로 reasoning_effort:'none' (2026-12-03 Ollama 0.40.15에서 확인) */
+export function thinkingOff(kind: ServerKind): Record<string, unknown> {
+  return kind === 'ollama' ? { reasoning_effort: 'none' } : { chat_template_kwargs: { enable_thinking: false } }
+}
 
 /** 요청 헤더. ngrok 경고 우회 헤더는 ngrok 주소에만 붙인다:
  *  Ollama 등은 이 헤더를 CORS 허용 목록에 두지 않아 브라우저 사전 요청이 실패한다 (2026-12-03 확인) */
@@ -63,7 +78,7 @@ export async function* streamChat(
         stream: true,
         temperature: 0.7, // Qwen3.5 비생각 모드 권장값 (모델 카드)
         top_p: 0.8,
-        ...THINKING_OFF,
+        ...thinkingOff(s.kind),
       }),
       signal,
     })

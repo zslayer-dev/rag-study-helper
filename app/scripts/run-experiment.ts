@@ -1,13 +1,14 @@
 // 고정 질문 Q1~Q9 실험.
 // 사용법:
 //   node scripts/run-experiment.ts                      → 검색 단계만 (서버 불필요)
-//   node scripts/run-experiment.ts --base-url http://localhost:11434/v1 --model qwen3.5:4b [--label 이름] [--repeat 2]
+//   node scripts/run-experiment.ts --base-url http://localhost:11434/v1 --model qwen3.5:9b [--kind ollama|vllm] [--label 이름] [--repeat 2]
+//     --kind를 빼면 주소로 짐작한다(11434 포트면 ollama, 아니면 vllm)
 //     → 답변 + 판정까지. API 키가 필요하면 환경 변수 LLM_API_KEY로 넘긴다(파일에 쓰지 않는다)
 // 결과: experiments/<날짜>-<label>.json, .md
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { embed, queryPrefix } from '../src/lib/embedding.ts'
 import { judge, type Verdict } from '../src/lib/judge.ts'
-import { streamChat, type LlmSettings } from '../src/lib/llm.ts'
+import { guessKind, streamChat, type LlmSettings } from '../src/lib/llm.ts'
 import { buildMessages } from '../src/lib/prompt.ts'
 import { BM25, hybridSearch, WEAK_COSINE, type Doc } from '../src/lib/search.ts'
 
@@ -29,7 +30,12 @@ const arg = (name: string) => {
 }
 const baseUrl = arg('base-url')
 const settings: LlmSettings | null = baseUrl
-  ? { baseUrl, model: arg('model') ?? 'qwen3.5:4b', apiKey: process.env.LLM_API_KEY ?? '' }
+  ? {
+      kind: (arg('kind') as LlmSettings['kind'] | undefined) ?? guessKind(baseUrl),
+      baseUrl,
+      model: arg('model') ?? 'qwen3.5:9b',
+      apiKey: process.env.LLM_API_KEY ?? '',
+    }
   : null
 const repeat = Number(arg('repeat') ?? 1)
 const label = arg('label') ?? (settings ? 'full' : 'retrieval')

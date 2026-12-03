@@ -21,5 +21,6 @@ npm run dev          # 개발 서버
 npm run embed        # chunks.json → docs.json 벡터 생성
 npm run mock-llm     # 모의 LLM 서버 (localhost:8787/v1)
 npm run experiment -- --base-url http://localhost:11434/v1 --model qwen3.5:9b --repeat 2
+npm run experiment -- --kind vllm --base-url https://xxxx.ngrok-free.app/v1 --model Qwen/Qwen3.5-4B
 ```
 실험 결과는 `experiments/`에 있습니다.
