@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import BombFinder from './BombFinder'
 import CardMatch from './CardMatch'
 import Taskbar from './Taskbar'
+import MediaPlayer from './MediaPlayer'
 import { loadDocs } from './lib/chunks'
 import { UNITS, topicQuestion, unitOf } from './lib/curriculum'
 import { embed, loadEmbedder, queryPrefix } from './lib/embedding'
@@ -51,10 +52,11 @@ const store = {
   },
 }
 
-type GameKey = 'bomb' | 'cards'
+type GameKey = 'bomb' | 'cards' | 'media'
 const GAMES: Record<GameKey, { icon: string; label: string }> = {
   bomb: { icon: '💣', label: '지뢰찾기' },
   cards: { icon: '🃏', label: '카드 짝 맞추기' },
+  media: { icon: '🎬', label: '미디어 플레이어' }, // 이스터에그로만 열림
 }
 
 export default function App() {
@@ -174,6 +176,7 @@ export default function App() {
     const egg = easterEgg(q)
     if (egg) {
       patch(id, { answer: egg, stage: '', progress: null })
+      setGame('media') // 미디어 플레이어 창을 띄워 바로 재생
       abortRef.current = null
       return
     }
@@ -301,6 +304,7 @@ export default function App() {
         ))}
       </div>
       {opened.includes('bomb') && <BombFinder hidden={front !== 'bomb'} onClose={() => closeGame('bomb')} />}
+      {opened.includes('media') && <MediaPlayer hidden={front !== 'media'} onClose={() => closeGame('media')} />}
       {opened.includes('cards') && (
         <CardMatch
           hidden={front !== 'cards'}
