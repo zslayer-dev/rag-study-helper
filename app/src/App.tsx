@@ -3,7 +3,7 @@ import { loadDocs } from './lib/chunks'
 import { embed, loadEmbedder, queryPrefix } from './lib/embedding'
 import { judge, type Verdict } from './lib/judge'
 import { streamChat, LlmError, type LlmSettings } from './lib/llm'
-import { buildMessages, citedIds } from './lib/prompt'
+import { buildMessages, citedIds, isRefusal } from './lib/prompt'
 import { BM25, hybridSearch, WEAK_COSINE, type Doc, type Hit } from './lib/search'
 
 interface Turn {
@@ -167,7 +167,9 @@ export default function App() {
 
       <div className="turns">
         {turns.map((t) => {
-          const cited = citedIds(t.answer, t.hits)
+          // 거절 답변의 인용은 근거가 아니므로 칩을 보이지 않는다(근거로 오해할 수 있음)
+          // 정해진 거절 문구가 없어도 판정이 거절로 보면 숨긴다
+          const cited = isRefusal(t.answer) || t.verdict?.refusal ? [] : citedIds(t.answer, t.hits)
           return (
             <article key={t.id} className="turn">
               <div className="q">{t.question}</div>
