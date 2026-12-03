@@ -64,6 +64,7 @@ export default function App() {
   useEffect(() => store.set('judgeKind', judgeKind), [judgeKind])
   const [showSettings, setShowSettings] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
+  const [off, setOff] = useState(false) // × → '시스템 종료' 화면. 다시 시작하면 대화는 비우고 진도는 남긴다
   const [hoverRef, setHoverRef] = useState<string | null>(null) // 마우스를 올린 각주(턴id-번호)
   // 각주·참고 문서를 누르면 띄우는 근거 자료 창. 원문은 사이트마다 iframe을 막아(17개 중 9개) 자료 요약을 보여 주고 원문은 버튼으로 연다
   const [source, setSource] = useState<{ doc: Doc; n: number } | null>(null)
@@ -203,6 +204,19 @@ export default function App() {
     setSource({ doc, n })
   }
 
+  function shutDown() {
+    abortRef.current?.abort()
+    setShowSettings(false)
+    setShowAbout(false)
+    setSource(null)
+    setOff(true)
+  }
+  function restart() {
+    setTurns([])
+    setQuestion('')
+    setOff(false)
+  }
+
   function ask(q: string) {
     const text = q.trim()
     if (!text || busy || !docs.length) return
@@ -212,6 +226,8 @@ export default function App() {
 
   const toggleUnit = (no: number) =>
     setOpenUnits((os) => (os.includes(no) ? os.filter((x) => x !== no) : [...os, no]))
+
+  if (off) return <ShutdownScreen onRestart={restart} />
 
   return (
     <div className="desktop">
@@ -223,10 +239,10 @@ export default function App() {
             </span>
             과정 학습 도우미 - [{settings.kind === 'vllm' ? 'vLLM' : 'Ollama'}: {settings.model}]
           </span>
-          <span className="title-buttons" aria-hidden>
-            <button tabIndex={-1}>_</button>
-            <button tabIndex={-1}>□</button>
-            <button tabIndex={-1}>×</button>
+          <span className="title-buttons">
+            <button onClick={shutDown} aria-label="종료" title="종료">
+              ×
+            </button>
           </span>
         </div>
 
@@ -609,6 +625,42 @@ export default function App() {
           </div>
         </Modal>
       )}
+    </div>
+  )
+}
+
+/** × 버튼을 누르면 나오는 '시스템 종료' 화면. R이나 Enter로 다시 시작 */
+function ShutdownScreen({ onRestart }: { onRestart: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'r' || e.key === 'R' || e.key === 'Enter') onRestart()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onRestart])
+  return (
+    <div className="shutdown">
+      <div className="window shutdown-box" role="alertdialog" aria-label="시스템 종료">
+        <div className="title-bar">
+          <span className="title-text">시스템 종료</span>
+          <span className="title-buttons">
+            <button onClick={onRestart} aria-label="다시 시작">
+              ×
+            </button>
+          </span>
+        </div>
+        <div className="shutdown-body">
+          <span className="night-window" aria-hidden>
+            <span className="moon" />
+          </span>
+          <p>이제 학습 도우미를 닫아도 안전합니다.</p>
+        </div>
+        <div className="dialog-buttons center">
+          <button className="btn default" onClick={onRestart} autoFocus>
+            다시 시작(<u>R</u>)
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
