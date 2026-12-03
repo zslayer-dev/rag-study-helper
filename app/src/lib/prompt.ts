@@ -38,7 +38,7 @@ export function buildMessages(question: string, hits: Hit[], weak: boolean): Cha
 const SKY_VIDEO = 'https://www.youtube.com/watch?v=cGu8Zzht1oY&t=150s'
 export function easterEgg(question: string): string | null {
   const q = question.replace(/\s+/g, '')
-  if (/하늘.*(파랗|파래|파란|푸르|푸른|블루)|why.*sky.*blue/i.test(q)) {
+  if (/하늘.*(파랗|파래|파란|파랄|푸르|푸른|푸를|푸러|블루)|why.*sky.*blue/i.test(q)) {
     return `좋은 질문이에요! 이건 과정 자료 대신 이 영상이 제일 잘 설명해 줘요 🌤️\n${SKY_VIDEO}`
   }
   return null
