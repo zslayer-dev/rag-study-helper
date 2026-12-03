@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import BombFinder from './BombFinder'
 import { loadDocs } from './lib/chunks'
 import { UNITS, topicQuestion, unitOf } from './lib/curriculum'
 import { embed, loadEmbedder, queryPrefix } from './lib/embedding'
@@ -74,6 +75,7 @@ export default function App() {
   const [showAbout, setShowAbout] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [game, setGame] = useState(false) // 바탕화면 '폭탄 찾기' 창
   const [off, setOff] = useState(false) // × → '시스템 종료' 화면. 다시 시작하면 대화는 비우고 진도는 남긴다
   const [hoverRef, setHoverRef] = useState<string | null>(null) // 마우스를 올린 각주(턴id-번호)
   // 각주·참고 문서를 누르면 띄우는 근거 자료 창. 원문은 사이트마다 iframe을 막아(17개 중 9개) 자료 요약을 보여 주고 원문은 버튼으로 연다
@@ -225,6 +227,7 @@ export default function App() {
     setShowHelp(false)
     setConfirmReset(false)
     setSource(null)
+    setGame(false)
     setOff(true)
   }
   function restart() {
@@ -247,6 +250,16 @@ export default function App() {
 
   return (
     <div className="desktop">
+      {/* 바탕화면 아이콘: 한 번 누르면 선택, 두 번 누르면(또는 Enter) 실행 */}
+      <div className="desk-icons">
+        <button className="desk-icon" onDoubleClick={() => setGame(true)} onKeyDown={(e) => e.key === 'Enter' && setGame(true)} title="두 번 누르면 실행">
+          <span className="desk-glyph" aria-hidden>
+            💣
+          </span>
+          <span className="desk-label">폭탄 찾기</span>
+        </button>
+      </div>
+      {game && <BombFinder onClose={() => setGame(false)} />}
       <div className="window main-window">
         <div className="title-bar">
           <span className="title-text">
@@ -269,6 +282,8 @@ export default function App() {
               key: 'F',
               items: [
                 { label: '새 질문', key: 'N', disabled: busy || turns.length === 0, onClick: () => setTurns([]) },
+                'sep',
+                { label: '폭탄 찾기', key: 'B', onClick: () => setGame(true) },
                 'sep',
                 { label: '끝내기', key: 'X', onClick: shutDown },
               ],

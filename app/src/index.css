@@ -224,3 +224,25 @@ select.field { appearance: auto; border-radius: 0; font: inherit; }
 .btn.small { min-width: 0; padding: 2px 8px; }
 .modal { max-height: calc(100dvh - 32px); }
 .modal-body { overflow: auto; min-height: 0; }
+/* 바탕화면 아이콘: 넓은 화면에서 창 왼쪽 빈 곳에 둔다 */
+.desk-icons { position: fixed; top: 16px; left: 12px; display: grid; gap: 12px; z-index: 0; }
+.desk-icon { width: 76px; display: grid; justify-items: center; gap: 3px; background: none; border: 0; color: #fff; cursor: default; padding: 2px; }
+.desk-glyph { font-size: 30px; line-height: 1; }
+.desk-label { font-size: 12px; padding: 0 2px; text-shadow: 1px 1px #000; }
+.desk-icon:focus { outline: none; }
+.desk-icon:focus .desk-label { background: var(--select); text-shadow: none; outline: 1px dotted #ffff80; }
+.desk-icon:focus .desk-glyph { filter: sepia(1) hue-rotate(190deg) saturate(4) brightness(0.7); }
+@media (max-width: 1180px) { .desk-icons { display: none; } }
+
+/* 폭탄 찾기 창 */
+.game-back { position: fixed; inset: 0; display: grid; place-items: center; z-index: 40; padding: 16px; }
+.game { width: max-content; }
+.game-body { padding: 8px; display: grid; gap: 8px; }
+.game-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px; background: var(--face); }
+.led { background: #000; color: #f00; font: bold 18px/1 Consolas, 'Courier New', monospace; padding: 2px 4px; letter-spacing: 1px; }
+.grid { display: grid; padding: 3px; background: var(--face); }
+.cell { width: 22px; height: 22px; padding: 0; border: 0; font: bold 13px/22px Tahoma, sans-serif; cursor: default; background: var(--face);
+  box-shadow: inset -1px -1px var(--dark), inset 1px 1px var(--light), inset -2px -2px var(--shadow), inset 2px 2px var(--hi); }
+.cell.open { box-shadow: inset 1px 1px var(--shadow); }
+.cell.boom { background: #f00; }
+.game-foot { font-size: 12px; text-align: center; }
