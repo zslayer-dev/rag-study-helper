@@ -260,8 +260,6 @@ select.field { appearance: auto; border-radius: 0; font: inherit; }
 .card.miss { background: #ffd0d0; }
 @media (max-width: 520px) { .cards { grid-template-columns: repeat(4, 76px); } .card { height: 84px; } .card-text { font-size: 11px; } }
 /* 폭탄 찾기 입력 보강 */
-.game-btns { display: flex; gap: 4px; }
-.btn.pressed { box-shadow: inset 1px 1px var(--dark), inset -1px -1px var(--light), inset 2px 2px var(--shadow), inset -2px -2px var(--hi); background: var(--hi); }
 .cell.pressing { box-shadow: inset 1px 1px var(--shadow); }
 /* 카드 짝 맞추기 쉬운 모드 */
 .card.desc:not(.face) { background: #007070; }

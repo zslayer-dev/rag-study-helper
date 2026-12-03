@@ -134,7 +134,6 @@ export default function BombFinder({ onClose }: { onClose: () => void }) {
   // 마우스 버튼 상태를 직접 추적한다(contextmenu는 브라우저·앱이 가로챌 수 있어 깃발이 안 꽂히는 경우가 있었다)
   const btn = useRef({ left: false, right: false, chord: false })
   const [press, setPress] = useState<number[]>([]) // 양쪽 클릭 중 눌려 보이는 칸
-  const [flagMode, setFlagMode] = useState(false) // 오른쪽 클릭이 어려운 환경용
 
   useEffect(() => {
     const up = () => {
@@ -168,10 +167,7 @@ export default function BombFinder({ onClose }: { onClose: () => void }) {
       e.stopPropagation()
       return
     }
-    if (e.button === 0 && b.left) {
-      if (flagMode) toggleFlag(i)
-      else reveal(i)
-    }
+    if (e.button === 0 && b.left) reveal(i)
   }
 
   const left = BOMBS - cells.filter((c) => c.flag).length
@@ -193,19 +189,9 @@ export default function BombFinder({ onClose }: { onClose: () => void }) {
             <span className="led" title="남은 폭탄">
               {pad3(left)}
             </span>
-            <span className="game-btns">
-              <button className="btn" onClick={reset}>
-                새 게임
-              </button>
-              <button
-                className={`btn${flagMode ? ' pressed' : ''}`}
-                onClick={() => setFlagMode((v) => !v)}
-                title="켜면 왼쪽 클릭으로 깃발을 꽂습니다"
-                aria-pressed={flagMode}
-              >
-                🚩
-              </button>
-            </span>
+            <button className="btn" onClick={reset}>
+              새 게임
+            </button>
             <span className="led" title="걸린 시간(초)">
               {pad3(seconds)}
             </span>
@@ -245,9 +231,7 @@ export default function BombFinder({ onClose }: { onClose: () => void }) {
               ? '성공! 모든 폭탄을 찾았습니다.'
               : state === 'lost'
                 ? '펑! [새 게임]을 누르세요.'
-                : flagMode
-                  ? '깃발 모드: 왼쪽 클릭으로 깃발 꽂기/빼기'
-                  : '왼쪽: 열기 · 오른쪽: 깃발 · 숫자에 양쪽 같이: 주변 열기'}
+                : '왼쪽: 열기 · 오른쪽: 깃발 · 숫자에 양쪽 같이: 주변 열기'}
           </div>
         </div>
       </div>
