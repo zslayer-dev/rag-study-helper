@@ -3,7 +3,7 @@ import { loadDocs } from './lib/chunks'
 import { UNITS, topicQuestion } from './lib/curriculum'
 import { embed, loadEmbedder, queryPrefix } from './lib/embedding'
 import { judge, type Verdict } from './lib/judge'
-import { streamChat, LlmError, SERVER_PRESETS, type LlmSettings, type ServerKind } from './lib/llm'
+import { listModels, streamChat, LlmError, SERVER_PRESETS, type LlmSettings, type ServerKind } from './lib/llm'
 import { buildMessages, citedIds, isRefusal } from './lib/prompt'
 import { BM25, hybridSearch, WEAK_COSINE, type Doc, type Hit } from './lib/search'
 
@@ -20,6 +20,7 @@ interface Turn {
   stopped: boolean
   verdict: Verdict | null
   judgeError: string | null
+  models?: string[] // 404일 때 서버에서 찾은 모델 이름들
 }
 
 const store = {
@@ -62,6 +63,19 @@ export default function App() {
   useEffect(() => store.set('judgeKind', judgeKind), [judgeKind])
   const [showSettings, setShowSettings] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
+  // 설정 대화 상자가 열려 있으면 주소가 바뀔 때마다 서버의 모델 목록을 불러온다
+  const [serverModels, setServerModels] = useState<string[] | null>(null)
+  useEffect(() => {
+    if (!showSettings) return
+    setServerModels(null)
+    const c = new AbortController()
+    const timer = setTimeout(() => listModels(settings, c.signal).then((m) => !c.signal.aborted && setServerModels(m)), 400)
+    return () => {
+      clearTimeout(timer)
+      c.abort()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showSettings, settings.kind, settings.baseUrl, settings.apiKey])
   const [question, setQuestion] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
   const [learned, setLearned] = useState<string[]>(() => {
@@ -100,7 +114,9 @@ export default function App() {
   const patch = (id: number, p: Partial<Turn>) =>
     setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)))
 
-  async function run(q: string, reuse?: Turn) {
+  // s: 이번 실행에 쓸 답변 서버 설정 (모델을 바꾸고 바로 다시 시도할 때 최신 값을 넘긴다)
+  async function run(q: string, reuse?: Turn, s: LlmSettings = settings) {
+    const js = effectiveJudge === 'same' ? s : judgeSettings
     const id = reuse?.id ?? Date.now()
     if (!reuse) {
       setTurns((ts) => [
@@ -132,7 +148,7 @@ export default function App() {
         patch(id, { hits, weak, topCosine: r.topCosine })
       }
       patch(id, { stage: `자료 ${hits.length}개로 답변을 쓰는 중...` })
-      for await (const piece of streamChat(settings, buildMessages(q, hits, weak), controller.signal)) {
+      for await (const piece of streamChat(s, buildMessages(q, hits, weak), controller.signal)) {
         answer += piece
         patch(id, { answer })
       }
@@ -140,7 +156,7 @@ export default function App() {
       patch(id, { stage: '답변을 검사하는 중...' })
       let verdict: Verdict | null = null
       try {
-        verdict = await judge(judgeSettings, q, hits, answer, controller.signal)
+        verdict = await judge(js, q, hits, answer, controller.signal)
         patch(id, { verdict })
       } catch (je) {
         if ((je as Error).name === 'AbortError') throw je
@@ -158,6 +174,11 @@ export default function App() {
       } else {
         const msg = e instanceof LlmError ? e.message : `오류: ${(e as Error).message}`
         patch(id, { stage: '', progress: null, error: msg })
+        // 모델 이름이 틀렸으면(404) 서버에 실제로 있는 모델을 찾아 바꿀 수 있게 한다
+        if (e instanceof LlmError && e.status === 404) {
+          const models = await listModels(s)
+          patch(id, { models: models.filter((m) => m !== s.model) })
+        }
       }
     } finally {
       abortRef.current = null
@@ -303,6 +324,21 @@ export default function App() {
                     {t.stopped && <div className="note">사용자가 작업을 취소했습니다.</div>}
                     {t.error && (
                       <Dialog icon="✖" text={t.error}>
+                        {t.models?.map((m) => (
+                          <button
+                            key={m}
+                            className="btn"
+                            disabled={busy}
+                            title="모델 설정을 이 이름으로 바꾸고 다시 시도합니다"
+                            onClick={() => {
+                              const next = { ...settings, model: m }
+                              setSettings(next)
+                              run(t.question, t, next)
+                            }}
+                          >
+                            {m}(으)로 바꿔 다시 시도
+                          </button>
+                        ))}
                         <button className="btn" onClick={() => run(t.question, t)} disabled={busy}>
                           다시 시도(R)
                         </button>
@@ -433,7 +469,26 @@ export default function App() {
             <label htmlFor="s-url">API 주소(/v1까지):</label>
             <input id="s-url" className="field" value={settings.baseUrl} onChange={(e) => setSettings({ ...settings, baseUrl: e.target.value })} />
             <label htmlFor="s-model">모델:</label>
-            <input id="s-model" className="field" value={settings.model} onChange={(e) => setSettings({ ...settings, model: e.target.value })} />
+            {serverModels && serverModels.length > 0 ? (
+              <select id="s-model" className="field" value={settings.model} onChange={(e) => setSettings({ ...settings, model: e.target.value })}>
+                {!serverModels.includes(settings.model) && <option value={settings.model}>{settings.model} (서버에 없음)</option>}
+                {serverModels.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input id="s-model" className="field" value={settings.model} onChange={(e) => setSettings({ ...settings, model: e.target.value })} />
+            )}
+            <span />
+            <span className="dim">
+              {serverModels === null
+                ? '서버에서 모델 목록을 찾는 중...'
+                : serverModels.length
+                  ? `서버에 있는 모델 ${serverModels.length}개 중에서 고르십시오.`
+                  : '서버에 연결하지 못해 모델 목록을 불러오지 못했습니다. 이름을 직접 입력하십시오.'}
+            </span>
             <label htmlFor="s-key">API 키:</label>
             <input
               id="s-key"

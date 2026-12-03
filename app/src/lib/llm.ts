@@ -36,6 +36,18 @@ export function requestHeaders(s: LlmSettings): Record<string, string> {
   }
 }
 
+/** 서버에 올라간 모델 이름 목록 (/v1/models). 실패하면 빈 배열 */
+export async function listModels(s: LlmSettings, signal?: AbortSignal): Promise<string[]> {
+  try {
+    const res = await fetch(`${s.baseUrl.replace(/\/+$/, '')}/models`, { headers: requestHeaders(s), signal })
+    if (!res.ok) return []
+    const j = (await res.json()) as { data?: { id?: string }[] }
+    return (j.data ?? []).map((m) => m.id ?? '').filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
 export class LlmError extends Error {
   status: number | null
   constructor(status: number | null, message: string) {

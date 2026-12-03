@@ -127,6 +127,7 @@ legend { padding: 0 3px; }
 .ask { display: flex; align-items: center; gap: 6px; padding: 2px; }
 .ask label { white-space: nowrap; }
 .field { flex: 1; min-width: 0; border: 0; padding: 4px 6px; outline: none; }
+select.field { appearance: auto; border-radius: 0; font: inherit; }
 .btn { min-width: 75px; padding: 4px 12px; border: 0; cursor: default; }
 .btn:active:not(:disabled) { box-shadow: inset 1px 1px var(--dark), inset -1px -1px var(--light), inset 2px 2px var(--shadow), inset -2px -2px var(--hi); }
 .btn:disabled { color: var(--shadow); text-shadow: 1px 1px var(--light); }
