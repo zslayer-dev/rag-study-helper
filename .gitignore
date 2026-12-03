@@ -1,0 +1,24 @@
+# 교안·개인 노트 (비공개)
+*.ipynb
+교안*
+notes/
+0[0-9]-*.md
+컨텍스트 엔지니어링.md
+다양한 하네스 만나보기.md
+
+# 키·비밀
+.env
+.env.*
+!.env.example
+*.key
+
+# 실험 산출물 (질문 벡터는 공개하지 않음)
+question-vector.json
+**/question-vector.json
+
+# 빌드·의존성
+node_modules/
+dist/
+.vite/
+*.log
+.DS_Store

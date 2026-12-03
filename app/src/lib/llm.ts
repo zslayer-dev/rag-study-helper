@@ -1,0 +1,99 @@
+// OpenAI 호환 /chat/completions 스트리밍 클라이언트 (vLLM, Ollama 등 공통).
+import type { ChatMessage } from './prompt.ts'
+
+export interface LlmSettings {
+  baseUrl: string // '/v1'까지. 예: https://xxxx.ngrok-free.app/v1
+  model: string
+  apiKey: string // 메모리에만 둔다. 저장하지 않는다
+}
+
+/** Qwen3.5 생각 모드 끄기 (SH-011). 서버마다 받는 키가 달라 둘 다 보낸다:
+ *  vLLM은 chat_template_kwargs, Ollama는 reasoning_effort:'none' (2026-12-03 Ollama 0.40.15에서 확인) */
+export const THINKING_OFF = { chat_template_kwargs: { enable_thinking: false }, reasoning_effort: 'none' }
+
+export class LlmError extends Error {
+  status: number | null
+  constructor(status: number | null, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+function explain(status: number, body: string): string {
+  let detail = body.slice(0, 300)
+  try {
+    const j = JSON.parse(body)
+    detail = j?.error?.message ?? j?.message ?? j?.detail ?? detail
+  } catch {
+    /* 본문이 JSON이 아님 */
+  }
+  const hint =
+    status === 401 ? 'API 키가 거부됐어요. 키를 확인해 주세요.'
+    : status === 404 ? '주소(/v1까지) 또는 모델 이름을 확인해 주세요.'
+    : status === 429 ? '요청 한도에 걸렸어요. 잠시 후 다시 시도해 주세요.'
+    : status >= 500 ? '서버 오류예요. 잠시 후 다시 시도해 주세요.'
+    : '요청이 거부됐어요.'
+  return `HTTP ${status}: ${hint}${detail ? ` (서버 메시지: ${detail})` : ''}`
+}
+
+/** 답변 텍스트 조각을 차례로 돌려준다. 추론(reasoning) 조각은 화면에 내보내지 않는다. */
+export async function* streamChat(
+  s: LlmSettings,
+  messages: ChatMessage[],
+  signal: AbortSignal,
+): AsyncGenerator<string> {
+  let res: Response
+  try {
+    res = await fetch(`${s.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'ngrok-skip-browser-warning': '1',
+        ...(s.apiKey ? { Authorization: `Bearer ${s.apiKey}` } : {}),
+      },
+      body: JSON.stringify({
+        model: s.model,
+        messages,
+        stream: true,
+        temperature: 0.7, // Qwen3.5 비생각 모드 권장값 (모델 카드)
+        top_p: 0.8,
+        ...THINKING_OFF,
+      }),
+      signal,
+    })
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e
+    throw new LlmError(null, '서버에 연결하지 못했어요. 주소, 서버 실행 여부, CORS 허용 출처를 확인해 주세요.')
+  }
+  if (!res.ok) throw new LlmError(res.status, explain(res.status, await res.text()))
+  if (!res.body) throw new LlmError(null, '응답 본문이 없어요.')
+
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buf = ''
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buf += value
+      const lines = buf.split('\n')
+      buf = lines.pop()! // 마지막 줄은 아직 덜 왔을 수 있다
+      for (const raw of lines) {
+        const line = raw.trim()
+        if (!line.startsWith('data:')) continue // 빈 줄, ':' 주석, event: 등
+        const data = line.slice(5).trim()
+        if (data === '[DONE]') return
+        let json: { choices?: { delta?: { content?: string | null } }[] }
+        try {
+          json = JSON.parse(data)
+        } catch {
+          continue
+        }
+        // vLLM은 추론을 delta.reasoning에 따로 보낸다(SH-012). content만 쓴다.
+        const piece = json.choices?.[0]?.delta?.content
+        if (piece) yield piece
+      }
+    }
+  } finally {
+    reader.releaseLock()
+  }
+}
