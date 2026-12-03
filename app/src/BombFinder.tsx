@@ -231,7 +231,7 @@ export default function BombFinder({ onClose }: { onClose: () => void }) {
               ? '성공! 모든 지뢰을 찾았습니다.'
               : state === 'lost'
                 ? '펑! [새 게임]을 누르세요.'
-                : '왼쪽: 열기 · 오른쪽: 깃발 · 숫자에 양쪽 같이: 주변 열기'}
+                : '왼쪽 열기 · 오른쪽 깃발\n숫자 칸 양쪽 클릭: 주변 열기'}
           </div>
         </div>
       </div>

@@ -245,7 +245,8 @@ select.field { appearance: auto; border-radius: 0; font: inherit; }
   box-shadow: inset -1px -1px var(--dark), inset 1px 1px var(--light), inset -2px -2px var(--shadow), inset 2px 2px var(--hi); }
 .cell.open { box-shadow: inset 1px 1px var(--shadow); }
 .cell.boom { background: #f00; }
-.game-foot { font-size: 12px; text-align: center; }
+/* 안내 문구는 창 폭 계산에서 빼고(width:0) 판 폭 안에서 줄바꿈한다: 긴 문구가 창을 늘려 판 오른쪽이 비던 문제 */
+.game-foot { font-size: 12px; text-align: center; width: 0; min-width: 100%; word-break: keep-all; white-space: pre-line; }
 /* 카드 짝 맞추기 */
 .match-left { font-size: 12px; }
 .cards { display: grid; grid-template-columns: repeat(4, 112px); gap: 6px; }
