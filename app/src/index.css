@@ -194,3 +194,25 @@ select.field { appearance: auto; border-radius: 0; font: inherit; }
 .confirm-body p { margin: 0; }
 .q-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #fff; color: #000080; font: bold 20px/1 'Times New Roman', serif; border: 1px solid #000080; box-shadow: 1px 1px 0 #808080; }
 .modal fieldset + fieldset { margin-top: 6px; }
+/* 98 탐색기 트리: 점선 가지, 선택(초점 있을 때 남색, 없을 때 회색 점선), +/- 상자 */
+.explorer { outline: none; padding: 2px 0 6px; user-select: none; }
+.explorer .row { position: relative; height: 20px; display: flex; align-items: center; white-space: nowrap; }
+.explorer .row.lv0 { padding-left: 2px; }
+.explorer .row.lv1 { padding-left: 26px; }
+.explorer .row.lv2 { padding-left: 46px; }
+/* 가지 선: 세로선(::before)과 가로선(::after) */
+.explorer .row.lv1::before, .explorer .row.lv2::before { content: ''; position: absolute; top: 0; bottom: 0; border-left: 1px dotted var(--shadow); }
+.explorer .row.lv1::before { left: 10px; }
+.explorer .row.lv2::before { left: 30px; }
+.explorer .row.last::before { bottom: 50%; }
+.explorer .row.lv1::after, .explorer .row.lv2::after { content: ''; position: absolute; top: 50%; width: 12px; border-top: 1px dotted var(--shadow); }
+.explorer .row.lv1::after { left: 10px; }
+.explorer .row.lv2::after { left: 30px; }
+/* 마지막이 아닌 단원 아래 개념 줄엔 단원 세로선이 이어진다 */
+.explorer .row.lv2:not(.plast) { background: linear-gradient(var(--shadow) 50%, transparent 0) 10px 0 / 1px 2px repeat-y; }
+.explorer .pm { position: absolute; left: 6px; top: 5px; z-index: 1; margin: 0; cursor: default; }
+.explorer .label { padding: 0 3px; cursor: default; border: 1px dotted transparent; line-height: 16px; }
+.explorer .label.sel { background: var(--shadow); color: #fff; }
+.explorer:focus .label.sel { background: var(--select); color: #fff; border-color: #ffff80; }
+.explorer .row.dimmed .label { color: var(--shadow); }
+.ctx-menu { position: fixed; z-index: 30; }

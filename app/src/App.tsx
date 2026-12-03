@@ -93,6 +93,7 @@ export default function App() {
     }
   })
   const [openUnits, setOpenUnits] = useState<number[]>(UNITS.map((u) => u.no))
+  const [treeStatus, setTreeStatus] = useState('') // 탐색기에서 고른 항목 설명(상태 표시줄)
   const abortRef = useRef<AbortController | null>(null)
   const paneRef = useRef<HTMLDivElement | null>(null)
   const busy = turns.some((t) => t.stage)
@@ -284,34 +285,17 @@ export default function App() {
 
         <div className="body">
           <aside className="tree sunken">
-            <div className="tree-root">📁 과정 자료 ({docs.length})</div>
-            {UNITS.map((u) => {
-              const open = openUnits.includes(u.no)
-              return (
-                <div key={u.no}>
-                  <button className="tree-node" onClick={() => toggleUnit(u.no)}>
-                    <span className="pm">{open ? '−' : '+'}</span>
-                    {open ? '📂' : '📁'} {u.no}단원 {u.title}
-                  </button>
-                  {open &&
-                    u.ids.map((id) => {
-                      const d = byId.get(id)
-                      if (!d) return null
-                      return (
-                        <button
-                          key={id}
-                          className="tree-leaf"
-                          disabled={busy}
-                          onClick={() => ask(topicQuestion(d.section))}
-                          title={`"${topicQuestion(d.section)}" 질문하기`}
-                        >
-                          {learned.includes(id) ? '✅' : '📄'} {d.section}
-                        </button>
-                      )
-                    })}
-                </div>
-              )
-            })}
+            <ExplorerTree
+              byId={byId}
+              total={docs.length}
+              openUnits={openUnits}
+              onToggle={toggleUnit}
+              learned={learned}
+              busy={busy}
+              onAsk={(d) => ask(topicQuestion(d.section))}
+              onShowSource={(d) => setSource({ doc: d, n: 0 })}
+              onStatus={setTreeStatus}
+            />
             <div className="progress-box">
               <div>학습 진도 {learned.length}/{docs.length || 17}</div>
               <Blocks value={docs.length ? (learned.length / docs.length) * 100 : 0} />
@@ -331,7 +315,7 @@ export default function App() {
                     <div>
                       <b>과정 학습 도우미에 오신 것을 환영합니다!</b>
                       <p>
-                        왼쪽 폴더에서 개념을 고르거나 아래 입력란에 질문을 입력하십시오. 답변은 공식 문서 {docs.length}개만
+                        왼쪽 탐색기에서 개념을 두 번 누르거나 아래 입력란에 질문을 입력하십시오. 오른쪽 버튼을 누르면 자료를 먼저 볼 수 있습니다. 답변은 공식 문서 {docs.length}개만
                         근거로 하며, 답변마다 참고 문서가 표시됩니다.
                       </p>
                     </div>
@@ -505,7 +489,7 @@ export default function App() {
         </div>
 
         <div className="status-bar">
-          <span className="status-cell grow">{current ? current.stage : '준비'}</span>
+          <span className="status-cell grow">{current ? current.stage : treeStatus || '준비'}</span>
           <span className="status-cell">자료 {docs.length}개</span>
           <span className="status-cell">{settings.baseUrl.replace(/^https?:\/\//, '')}</span>
         </div>
@@ -600,7 +584,7 @@ export default function App() {
       )}
 
       {source && (
-        <Modal title={`근거 자료 [${source.n}] - ${source.doc.id}`} onClose={() => setSource(null)}>
+        <Modal title={source.n ? `근거 자료 [${source.n}] - ${source.doc.id}` : `자료 - ${source.doc.id}`} onClose={() => setSource(null)}>
           <div className="source-head">
             <span className="big-icon" aria-hidden>
               📄
@@ -672,7 +656,7 @@ export default function App() {
         <Modal title="사용 방법" onClose={() => setShowHelp(false)}>
           <fieldset>
             <legend>질문하기</legend>
-            왼쪽 폴더에서 개념을 누르거나, 아래 질문(Q) 입력란에 직접 입력하고 [확인]을 누릅니다. 답변 중에는 [취소]로 멈출 수
+            왼쪽 탐색기에서 개념을 두 번 누르거나(또는 Enter), 아래 질문(Q) 입력란에 직접 입력하고 [확인]을 누릅니다. 답변 중에는 [취소]로 멈출 수
             있습니다.
           </fieldset>
           <fieldset>
@@ -712,6 +696,182 @@ export default function App() {
             </button>
           </div>
         </Modal>
+      )}
+    </div>
+  )
+}
+
+/** 98 탐색기식 트리. 한 번 누르면 선택, 두 번(또는 Enter) 누르면 연다.
+ *  폴더: 펼치기/접기 · 개념: 질문하기. 오른쪽 버튼 메뉴, 화살표 키, 상태 표시줄 설명을 지원한다 */
+function ExplorerTree(props: {
+  byId: Map<string, Doc>
+  total: number
+  openUnits: number[]
+  onToggle: (no: number) => void
+  learned: string[]
+  busy: boolean
+  onAsk: (d: Doc) => void
+  onShowSource: (d: Doc) => void
+  onStatus: (text: string) => void
+}) {
+  const { byId, total, openUnits, onToggle, learned, busy, onAsk, onShowSource, onStatus } = props
+  const [sel, setSel] = useState<string>('root') // 'root' | 'u1' | 'SH-004'
+  const [ctx, setCtx] = useState<{ x: number; y: number; id: string } | null>(null)
+  const boxRef = useRef<HTMLDivElement | null>(null)
+
+  // 화면에 보이는 순서대로 펼친 목록(키보드 이동용)
+  const rows: { key: string; level: number; unit?: (typeof UNITS)[number]; doc?: Doc; last: boolean; parentLast?: boolean }[] = [
+    { key: 'root', level: 0, last: true },
+  ]
+  UNITS.forEach((u, ui) => {
+    rows.push({ key: `u${u.no}`, level: 1, unit: u, last: ui === UNITS.length - 1 })
+    if (openUnits.includes(u.no)) {
+      u.ids.forEach((id, ii) => {
+        const d = byId.get(id)
+        if (d) rows.push({ key: id, level: 2, doc: d, last: ii === u.ids.length - 1, parentLast: ui === UNITS.length - 1 })
+      })
+    }
+  })
+
+  const describe = (key: string) => {
+    const r = rows.find((x) => x.key === key)
+    if (!r) return ''
+    if (r.doc) return `${r.doc.id} ${r.doc.section} · ${new URL(r.doc.url).hostname}${learned.includes(r.doc.id) ? ' · 학습함' : ''} — 두 번 누르거나 Enter로 질문`
+    if (r.unit) return `${r.unit.no}단원 ${r.unit.title} · 개념 ${r.unit.ids.length}개`
+    return `과정 자료 · 개념 ${total}개`
+  }
+  const select = (key: string) => {
+    setSel(key)
+    onStatus(describe(key))
+  }
+  const activate = (key: string) => {
+    const r = rows.find((x) => x.key === key)
+    if (r?.unit) onToggle(r.unit.no)
+    else if (r?.doc && !busy) onAsk(r.doc)
+  }
+
+  useEffect(() => {
+    if (!ctx) return
+    const close = () => setCtx(null)
+    const d = byId.get(ctx.id)
+    const onKey = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase()
+      if (!d || !['q', 'v', 'o', 'escape'].includes(k)) return
+      e.preventDefault()
+      setCtx(null)
+      if (k === 'q' && !busy) onAsk(d)
+      if (k === 'v') onShowSource(d)
+      if (k === 'o') window.open(d.url, '_blank', 'noopener')
+    }
+    window.addEventListener('mousedown', close)
+    window.addEventListener('blur', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', close)
+      window.removeEventListener('blur', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [ctx, byId, busy, onAsk, onShowSource])
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const i = rows.findIndex((r) => r.key === sel)
+    const r = rows[i]
+    if (e.key === 'ArrowDown' && i < rows.length - 1) select(rows[i + 1].key)
+    else if (e.key === 'ArrowUp' && i > 0) select(rows[i - 1].key)
+    else if (e.key === 'ArrowRight' && r?.unit && !openUnits.includes(r.unit.no)) onToggle(r.unit.no)
+    else if (e.key === 'ArrowLeft') {
+      if (r?.unit && openUnits.includes(r.unit.no)) onToggle(r.unit.no)
+      else if (r?.doc) select(`u${UNITS.find((u) => u.ids.includes(r.doc!.id))!.no}`)
+      else if (r?.unit) select('root')
+    } else if (e.key === 'Enter') activate(sel)
+    else if (e.key === 'Escape') setCtx(null)
+    else return
+    e.preventDefault()
+  }
+
+  const ctxDoc = ctx ? byId.get(ctx.id) : undefined
+  return (
+    <div
+      className="explorer"
+      ref={boxRef}
+      tabIndex={0}
+      role="tree"
+      aria-label="과정 자료"
+      onKeyDown={onKeyDown}
+      onFocus={() => onStatus(describe(sel))}
+    >
+      {rows.map((r) => {
+        const label = r.doc ? r.doc.section : r.unit ? `${r.unit.no}단원 ${r.unit.title}` : `과정 자료 (${total})`
+        const icon = r.doc ? (learned.includes(r.doc.id) ? '✅' : '📄') : r.unit ? (openUnits.includes(r.unit.no) ? '📂' : '📁') : '💾'
+        return (
+          <div
+            key={r.key}
+            className={`row lv${r.level}${r.last ? ' last' : ''}${r.parentLast ? ' plast' : ''}${r.doc && busy ? ' dimmed' : ''}`}
+            role="treeitem"
+            aria-selected={sel === r.key}
+            aria-expanded={r.unit ? openUnits.includes(r.unit.no) : undefined}
+          >
+            {r.unit && (
+              <span
+                className="pm"
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  onToggle(r.unit!.no)
+                }}
+              >
+                {openUnits.includes(r.unit.no) ? '−' : '+'}
+              </span>
+            )}
+            <span
+              className={`label${sel === r.key ? ' sel' : ''}`}
+              onMouseDown={() => select(r.key)}
+              onDoubleClick={() => activate(r.key)}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                select(r.key)
+                if (r.doc) setCtx({ x: e.clientX, y: e.clientY, id: r.doc.id })
+              }}
+            >
+              <span aria-hidden>{icon}</span> {label}
+            </span>
+          </div>
+        )
+      })}
+
+      {ctx && ctxDoc && (
+        <div className="menu-list window ctx-menu" style={{ left: ctx.x, top: ctx.y }} role="menu" onMouseDown={(e) => e.stopPropagation()}>
+          <button
+            className="menu-item"
+            disabled={busy}
+            onClick={() => {
+              setCtx(null)
+              onAsk(ctxDoc)
+            }}
+          >
+            <b>
+              질문하기(<u>Q</u>)
+            </b>
+          </button>
+          <div className="menu-sep" />
+          <button
+            className="menu-item"
+            onClick={() => {
+              setCtx(null)
+              onShowSource(ctxDoc)
+            }}
+          >
+            자료 보기(<u>V</u>)
+          </button>
+          <button
+            className="menu-item"
+            onClick={() => {
+              setCtx(null)
+              window.open(ctxDoc.url, '_blank', 'noopener')
+            }}
+          >
+            원문 열기(<u>O</u>)
+          </button>
+        </div>
       )}
     </div>
   )
