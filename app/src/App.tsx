@@ -56,7 +56,7 @@ type GameKey = 'bomb' | 'cards' | 'media'
 const GAMES: Record<GameKey, { icon: string; label: string }> = {
   bomb: { icon: '💣', label: '지뢰찾기' },
   cards: { icon: '🃏', label: '카드 짝 맞추기' },
-  media: { icon: '🎬', label: '미디어 플레이어' }, // 이스터에그로만 열림
+  media: { icon: '🎬', label: '미디어 플레이어' }, // 바탕화면·시작 메뉴·이스터에그로 열림
 }
 
 export default function App() {
@@ -287,6 +287,7 @@ export default function App() {
           [
             ['bomb', '💣', '지뢰찾기'],
             ['cards', '🃏', '카드 짝 맞추기'],
+            ['media', '🎬', '미디어 플레이어'],
           ] as const
         ).map(([g, glyph, label]) => (
           <button
@@ -328,6 +329,7 @@ export default function App() {
           { icon: '❓', label: '과정 학습 도우미', onClick: () => setGame(null) },
           { icon: '💣', label: '지뢰찾기', onClick: () => setGame('bomb') },
           { icon: '🃏', label: '카드 짝 맞추기', onClick: () => setGame('cards') },
+          { icon: '🎬', label: '미디어 플레이어', onClick: () => setGame('media') },
         ]}
         extras={[
           { icon: '⚙️', label: '서버 설정', onClick: () => setShowSettings(true) },
