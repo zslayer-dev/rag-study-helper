@@ -13,7 +13,8 @@ export interface LlmSettings {
 /** 서버 종류별 기본값. 설정 화면에서 종류를 바꾸면 이 값으로 채운다 */
 export const SERVER_PRESETS: Record<ServerKind, { label: string; baseUrl: string; model: string }> = {
   ollama: { label: 'Ollama (로컬)', baseUrl: 'http://localhost:11434/v1', model: 'qwen3.5:9b' },
-  vllm: { label: 'vLLM (OpenAI 호환)', baseUrl: 'http://localhost:8000/v1', model: 'Qwen/Qwen3.5-4B' },
+  // 과정 실습용 vLLM 서버(Colab + ngrok). 세션이 끝나면 주소가 바뀌므로 그때는 설정에서 새 주소를 넣는다
+  vllm: { label: 'vLLM (OpenAI 호환)', baseUrl: 'https://gaming-finlike-directive.ngrok-free.dev/v1', model: 'cyankiwi/Qwen3.5-4B-AWQ-4bit' },
 }
 
 /** 주소만 보고 종류를 짐작한다(실험 스크립트용). 11434 포트면 Ollama, 아니면 vLLM */

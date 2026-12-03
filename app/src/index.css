@@ -216,3 +216,11 @@ select.field { appearance: auto; border-radius: 0; font: inherit; }
 .explorer:focus .label.sel { background: var(--select); color: #fff; border-color: #ffff80; }
 .explorer .row.dimmed .label { color: var(--shadow); }
 .ctx-menu { position: fixed; z-index: 30; }
+/* Ollama 팁 */
+.tip ol { margin: 4px 0; padding-left: 20px; display: grid; gap: 4px; }
+.tip p { margin: 0 0 4px; }
+.cmd-row { display: flex; gap: 6px; align-items: stretch; margin-top: 3px; }
+.cmd { flex: 1; min-width: 0; padding: 3px 6px; font: 11px/1.4 Consolas, 'Courier New', monospace; color: #000; overflow-wrap: anywhere; user-select: all; }
+.btn.small { min-width: 0; padding: 2px 8px; }
+.modal { max-height: calc(100dvh - 32px); }
+.modal-body { overflow: auto; min-height: 0; }

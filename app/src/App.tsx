@@ -39,6 +39,13 @@ const store = {
       /* 저장 불가 환경 */
     }
   },
+  del: (k: string) => {
+    try {
+      localStorage.removeItem(k)
+    } catch {
+      /* 저장 불가 환경 */
+    }
+  },
 }
 
 export default function App() {
@@ -52,7 +59,8 @@ export default function App() {
     apiKey: '',
   })
   const [settings, setSettings] = useState<LlmSettings>(() =>
-    loadServer(store.get('kind', 'ollama') === 'vllm' ? 'vllm' : 'ollama'),
+    // 'server' 키는 사용자가 직접 고를 때만 저장한다(예전 'kind' 키는 페이지를 열기만 해도 저장돼 기본값 변경을 막았다)
+    loadServer(store.get('server', 'vllm') === 'ollama' ? 'ollama' : 'vllm'),
   )
   // 답변 검사(판정) 서버: 'same'이면 답변 서버, 아니면 그 종류에 기억해 둔 주소·모델을 쓴다
   const [judgeKind, setJudgeKind] = useState<'same' | ServerKind>(() => {
@@ -103,9 +111,12 @@ export default function App() {
     loadDocs().then(setDocs).catch((e: Error) => setLoadError(e.message))
   }, [])
   useEffect(() => {
-    store.set('kind', settings.kind)
-    store.set(`${settings.kind}.baseUrl`, settings.baseUrl)
-    store.set(`${settings.kind}.model`, settings.model)
+    // 기본값과 같으면 지워 둔다: 과정 서버 주소가 바뀌어 기본값을 고치면 모두에게 바로 반영되게
+    const p = SERVER_PRESETS[settings.kind]
+    if (settings.baseUrl === p.baseUrl) store.del(`${settings.kind}.baseUrl`)
+    else store.set(`${settings.kind}.baseUrl`, settings.baseUrl)
+    if (settings.model === p.model) store.del(`${settings.kind}.model`)
+    else store.set(`${settings.kind}.model`, settings.model)
   }, [settings.kind, settings.baseUrl, settings.model])
   useEffect(() => store.set('learned', JSON.stringify(learned)), [learned])
 
@@ -505,7 +516,10 @@ export default function App() {
                   type="radio"
                   name="kind"
                   checked={settings.kind === k}
-                  onChange={() => setSettings({ ...loadServer(k), apiKey: settings.apiKey })}
+                  onChange={() => {
+                    store.set('server', k)
+                    setSettings({ ...loadServer(k), apiKey: settings.apiKey })
+                  }}
                 />
                 {SERVER_PRESETS[k].label}
               </label>
@@ -545,11 +559,14 @@ export default function App() {
               onChange={(e) => setSettings({ ...settings, apiKey: e.target.value })}
             />
           </div>
-          <p className="dim">
-            {settings.kind === 'vllm'
-              ? 'vLLM: 서버 실행 시 --reasoning-parser qwen3, --allowed-origins에 이 페이지 주소를 넣으십시오. ngrok 주소는 https://xxxx.ngrok-free.app/v1 처럼 /v1까지 입력합니다.'
-              : 'Ollama: 브라우저에서 쓰려면 OLLAMA_ORIGINS에 이 페이지 주소를 넣고 Ollama를 다시 시작하십시오.'}
-          </p>
+          {settings.kind === 'vllm' ? (
+            <p className="dim">
+              vLLM: 기본값은 과정 실습 서버입니다. 직접 띄운 서버라면 실행 시 --reasoning-parser qwen3, --allowed-origins에 이
+              페이지 주소를 넣고, ngrok 주소는 https://xxxx.ngrok-free.app/v1 처럼 /v1까지 입력합니다.
+            </p>
+          ) : (
+            <OllamaTip />
+          )}
           <fieldset className="kinds">
             <legend>답변 검사 서버</legend>
             <label className="radio">
@@ -698,6 +715,47 @@ export default function App() {
         </Modal>
       )}
     </div>
+  )
+}
+
+/** 서버 설정의 Ollama 팁: 이 페이지 출처를 허용하는 사용자 환경 변수 명령(복사 버튼 포함) */
+function OllamaTip() {
+  const origin = typeof location !== 'undefined' ? location.origin : 'https://zslayer-dev.github.io'
+  const origins = origin.startsWith('http://localhost') ? origin : `${origin},http://localhost:5173`
+  const cmd = `[Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS', '${origins}', 'User')`
+  const [copied, setCopied] = useState(false)
+  return (
+    <fieldset className="tip">
+      <legend>팁: 이 페이지에서 로컬 Ollama 쓰기</legend>
+      <p className="dim">
+        Ollama는 기본적으로 다른 사이트의 요청을 막습니다(403). 이 페이지 주소를 허용 목록에 넣어야 합니다.
+      </p>
+      <ol>
+        <li>
+          Windows PowerShell에서 실행:
+          <div className="cmd-row">
+            <code className="cmd sunken">{cmd}</code>
+            <button
+              className="btn small"
+              onClick={() => {
+                navigator.clipboard?.writeText(cmd).then(
+                  () => {
+                    setCopied(true)
+                    setTimeout(() => setCopied(false), 1500)
+                  },
+                  () => setCopied(false),
+                )
+              }}
+            >
+              {copied ? '복사됨' : '복사(C)'}
+            </button>
+          </div>
+        </li>
+        <li>작업 표시줄 트레이의 Ollama 아이콘 → Quit, 그리고 Ollama를 다시 실행 (새로 켠 프로그램에만 적용됨)</li>
+        <li>브라우저가 '로컬 네트워크 접근' 권한을 물으면 허용</li>
+      </ol>
+      <p className="dim">macOS: launchctl setenv OLLAMA_ORIGINS "{origins}" 후 Ollama 재시작</p>
+    </fieldset>
   )
 }
 
