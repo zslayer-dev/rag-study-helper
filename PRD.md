@@ -88,3 +88,4 @@
 - 실제 실험: Ollama qwen3.5:9b로 Q1~Q9 × 2회 → 18건 모두 판정 100(같은 모델 자기 판정이라 후할 수 있음). 결과 `app/experiments/2026-12-03-ollama-9b-x2.md` (2026-12-03)
 - 배포: GitHub Pages, 공식 Vite 정적 배포 가이드 방식의 Actions 워크플로(`.github/workflows/deploy.yml`, `app/`에서 빌드 → `app/dist` 업로드) (2026-12-03)
 - 서버 교체: 설정에서 Ollama / vLLM을 고르면 서버마다 따로 기억한 주소·모델로 바뀐다. 생각 모드 끄기는 종류별로 다르게 보낸다(Ollama `reasoning_effort:'none'`, vLLM `chat_template_kwargs`) — vLLM은 `reasoning_effort`에 low/medium/high만 받아 'none'이 400이 될 수 있어서. 실험 스크립트는 `--kind`(없으면 11434 포트로 짐작). 실제 vLLM 서버에서는 미확인 (2026-12-03)
+- 판정 서버 분리: 4B가 자기 답을 판정하면 맞는 거절도 0점 등 크게 흔들림(vLLM 4B 18건 중 100점 5건). 설정·실험 스크립트에서 판정 서버를 따로 지정(`--judge-base-url` 등). vLLM 4B 답변 + Ollama 9b 판정 → 18건 중 100점 12건, 0점 없음. 남은 감점은 대부분 4B가 인용을 빠뜨린 실제 문제. 거절 문구 검사도 "과정 자료에서는 … 찾지 못했/없습니다" 변형까지 넓힘 (2026-12-03)

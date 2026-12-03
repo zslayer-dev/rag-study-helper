@@ -37,6 +37,16 @@ const settings: LlmSettings | null = baseUrl
       apiKey: process.env.LLM_API_KEY ?? '',
     }
   : null
+// 판정 서버를 따로 줄 수 있다: --judge-base-url, --judge-model, --judge-kind (키는 JUDGE_API_KEY)
+const judgeUrl = arg('judge-base-url')
+const judgeSettings: LlmSettings | null = settings && judgeUrl
+  ? {
+      kind: (arg('judge-kind') as LlmSettings['kind'] | undefined) ?? guessKind(judgeUrl),
+      baseUrl: judgeUrl,
+      model: arg('judge-model') ?? settings.model,
+      apiKey: process.env.JUDGE_API_KEY ?? '',
+    }
+  : settings
 const repeat = Number(arg('repeat') ?? 1)
 const label = arg('label') ?? (settings ? 'full' : 'retrieval')
 
@@ -72,7 +82,7 @@ for (const [i, item] of QUESTIONS.entries()) {
           answer += p
         }
         row.answer = answer
-        row.verdict = await judge(settings, item.text, hits, answer)
+        row.verdict = await judge(judgeSettings!, item.text, hits, answer)
       } catch (e) {
         row.error = (e as Error).message
       }
@@ -95,12 +105,13 @@ console.log(`\n답 있음 최저 ${minAnswerable.toFixed(3)} / 자료 밖 최고
 const stamp = new Date().toISOString().slice(0, 10)
 await mkdir('experiments', { recursive: true })
 const base = `experiments/${stamp}-${label}`
-await writeFile(`${base}.json`, JSON.stringify({ settings: settings && { ...settings, apiKey: undefined }, rows }, null, 2))
+await writeFile(`${base}.json`, JSON.stringify({ settings: settings && { ...settings, apiKey: undefined }, judge: judgeSettings && { ...judgeSettings, apiKey: undefined }, rows }, null, 2))
 
 const md = [
   `# 실험 ${stamp} ${label}`,
   '',
-  `- 답변·판정 모델: ${settings ? `${settings.model} @ ${settings.baseUrl}` : '(검색 단계만)'}`,
+  `- 답변 모델: ${settings ? `${settings.model} @ ${settings.baseUrl}` : '(검색 단계만)'}`,
+  `- 판정 모델: ${judgeSettings ? `${judgeSettings.model} @ ${judgeSettings.baseUrl}` : '-'}`,
   `- 근거 약함 기준: 코사인 < ${WEAK_COSINE} · 답 있음 최저 ${minAnswerable.toFixed(3)} · 자료 밖 최고 ${maxOff.toFixed(3)}`,
   '',
   '| Q | 유형 | 질문 | 회차 | 1위 코사인 | 상위 3 | 판정(근거/환각없음/인용/거절) | 점수 | 사람 점수(1-5) | 메모 |',

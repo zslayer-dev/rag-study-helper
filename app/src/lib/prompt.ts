@@ -34,7 +34,11 @@ export function buildMessages(question: string, hits: Hit[], weak: boolean): Cha
 /** 규칙 4·6이 정한 거절 문구가 답변에 있는지. 판정 LLM의 refusal 판단이 흔들릴 때 코드로 보강한다. */
 export const REFUSAL_PHRASE = '자료에서는 찾지 못했습니다'
 export function isRefusal(answer: string): boolean {
-  return answer.replace(/\s+/g, ' ').includes(REFUSAL_PHRASE)
+  const a = answer.replace(/\s+/g, ' ')
+  if (a.includes(REFUSAL_PHRASE)) return true
+  // 첫 문장에서 "자료에서는 … 찾지 못했습니다/정보가 없습니다"처럼 말이 끼어든 거절도 잡는다(vLLM 4B 실험 Q7·Q8)
+  const first = a.split(/(?<=[.!?。])\s/)[0]
+  return /과정 자료에서는.{0,40}(찾지 못했|찾을 수 없|없습니다|답할 수 없)/.test(first)
 }
 
 /** 답변에서 실제로 인용된, 검색 결과 안의 ID만 순서대로 뽑는다. */

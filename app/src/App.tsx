@@ -52,6 +52,14 @@ export default function App() {
   const [settings, setSettings] = useState<LlmSettings>(() =>
     loadServer(store.get('kind', 'ollama') === 'vllm' ? 'vllm' : 'ollama'),
   )
+  // 답변 검사(판정) 서버: 'same'이면 답변 서버, 아니면 그 종류에 기억해 둔 주소·모델을 쓴다
+  const [judgeKind, setJudgeKind] = useState<'same' | ServerKind>(() => {
+    const v = store.get('judgeKind', 'same')
+    return v === 'ollama' || v === 'vllm' ? v : 'same'
+  })
+  const effectiveJudge = judgeKind === settings.kind ? 'same' : judgeKind
+  const judgeSettings: LlmSettings = effectiveJudge === 'same' ? settings : loadServer(effectiveJudge)
+  useEffect(() => store.set('judgeKind', judgeKind), [judgeKind])
   const [showSettings, setShowSettings] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
   const [question, setQuestion] = useState('')
@@ -132,7 +140,7 @@ export default function App() {
       patch(id, { stage: '답변을 검사하는 중...' })
       let verdict: Verdict | null = null
       try {
-        verdict = await judge(settings, q, hits, answer, controller.signal)
+        verdict = await judge(judgeSettings, q, hits, answer, controller.signal)
         patch(id, { verdict })
       } catch (je) {
         if ((je as Error).name === 'AbortError') throw je
@@ -322,7 +330,7 @@ export default function App() {
 
                     {t.verdict && (
                       <fieldset className="check">
-                        <legend>답변 검사 결과</legend>
+                        <legend>답변 검사 결과 (검사 모델: {t.verdict.judgeModel})</legend>
                         <div className="check-row">
                           <Box ok={t.verdict.grounded} label="자료에 근거함" />
                           <Box ok={t.verdict.noHalluc} label="지어낸 내용 없음" />
@@ -441,7 +449,25 @@ export default function App() {
               ? 'vLLM: 서버 실행 시 --reasoning-parser qwen3, --allowed-origins에 이 페이지 주소를 넣으십시오. ngrok 주소는 https://xxxx.ngrok-free.app/v1 처럼 /v1까지 입력합니다.'
               : 'Ollama: 브라우저에서 쓰려면 OLLAMA_ORIGINS에 이 페이지 주소를 넣고 Ollama를 다시 시작하십시오.'}
           </p>
-          <p className="dim">서버마다 주소와 모델을 따로 기억합니다. API 키는 저장되지 않습니다.</p>
+          <fieldset className="kinds">
+            <legend>답변 검사 서버</legend>
+            <label className="radio">
+              <input type="radio" name="judge" checked={effectiveJudge === 'same'} onChange={() => setJudgeKind('same')} />
+              답변 서버와 같음
+            </label>
+            {(Object.keys(SERVER_PRESETS) as ServerKind[])
+              .filter((k) => k !== settings.kind)
+              .map((k) => (
+                <label key={k} className="radio">
+                  <input type="radio" name="judge" checked={judgeKind === k} onChange={() => setJudgeKind(k)} />
+                  {SERVER_PRESETS[k].label}: {loadServer(k).model}
+                </label>
+              ))}
+          </fieldset>
+          <p className="dim">
+            작은 모델이 자기 답을 검사하면 점수가 흔들리거나 후해집니다. 다른 서버의 더 큰 모델로 검사하는 것을 권장합니다.
+            서버마다 주소와 모델을 따로 기억합니다. API 키는 저장되지 않습니다.
+          </p>
           <div className="dialog-buttons">
             <button
               className="btn"

@@ -15,6 +15,7 @@ export interface Verdict {
   badIds: string[] // 코드 판정: 검색 결과에 없는 ID를 인용함
   score: number // 코드 계산 0~100
   formatUsed: string // 실제로 받아들여진 response_format
+  judgeModel: string // 판정한 모델 (답변 모델과 다를 수 있음)
 }
 
 const SCHEMA = {
@@ -110,6 +111,7 @@ export async function judge(
       cited: ids.length > 0,
       badIds,
       formatUsed: fmt.name,
+      judgeModel: s.model,
     }
     return { ...v, score: computeScore(v) }
   }
