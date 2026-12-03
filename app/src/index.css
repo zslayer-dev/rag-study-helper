@@ -263,3 +263,8 @@ select.field { appearance: auto; border-radius: 0; font: inherit; }
 .game-btns { display: flex; gap: 4px; }
 .btn.pressed { box-shadow: inset 1px 1px var(--dark), inset -1px -1px var(--light), inset 2px 2px var(--shadow), inset -2px -2px var(--hi); background: var(--hi); }
 .cell.pressing { box-shadow: inset 1px 1px var(--shadow); }
+/* 카드 짝 맞추기 쉬운 모드 */
+.card.desc:not(.face) { background: #007070; }
+.card-back { font-size: 15px; letter-spacing: 1px; }
+.card.picked { outline: 2px solid #ffff00; outline-offset: -4px; }
+.level { flex: none; padding: 1px 2px; font-size: 12px; }

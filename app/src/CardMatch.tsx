@@ -30,12 +30,19 @@ interface Card {
   text: string
 }
 
-const PAIR_COUNT = 8
+/** 난이도: 짝 수, 시작 미리 보기(ms) */
+const LEVELS = {
+  easy: { label: '쉬움', pairs: 4, preview: 3000 },
+  normal: { label: '보통', pairs: 6, preview: 3000 },
+  hard: { label: '어려움', pairs: 8, preview: 0 },
+} as const
+type Level = keyof typeof LEVELS
+const MISS_MS = 1300
 
-function deal(): Card[] {
+function deal(pairs: number): Card[] {
   const ids = Object.keys(PAIRS)
     .sort(() => Math.random() - 0.5)
-    .slice(0, PAIR_COUNT)
+    .slice(0, pairs)
   const cards: Card[] = ids.flatMap((id, i) => [
     { uid: i * 2, id, kind: 'name' as const, text: PAIRS[id][0] },
     { uid: i * 2 + 1, id, kind: 'desc' as const, text: PAIRS[id][1] },
@@ -49,15 +56,30 @@ function deal(): Card[] {
 }
 
 export default function CardMatch({ onClose, onLearned }: { onClose: () => void; onLearned?: (id: string) => void }) {
-  const [cards, setCards] = useState<Card[]>(deal)
+  const [level, setLevel] = useState<Level>('easy')
+  const pairCount = LEVELS[level].pairs
+  const [cards, setCards] = useState<Card[]>(() => deal(LEVELS.easy.pairs))
   const [up, setUp] = useState<number[]>([]) // 지금 뒤집힌(짝 확인 전) 카드 uid
   const [done, setDone] = useState<string[]>([]) // 맞힌 개념 ID
   const [moves, setMoves] = useState(0)
   const [seconds, setSeconds] = useState(0)
   const [miss, setMiss] = useState(false)
+  const [peek, setPeek] = useState(true) // 시작 미리 보기 중
   const started = moves > 0 || up.length > 0
-  const won = done.length === PAIR_COUNT
+  const won = done.length === pairCount
   const wait = useRef<number | null>(null)
+
+  // 시작할 때 잠깐 모든 카드를 보여 준다(쉬움·보통)
+  useEffect(() => {
+    const ms = LEVELS[level].preview
+    if (!ms) {
+      setPeek(false)
+      return
+    }
+    setPeek(true)
+    const t = window.setTimeout(() => setPeek(false), ms)
+    return () => clearTimeout(t)
+  }, [cards, level])
 
   useEffect(() => {
     if (!started || won) return
@@ -74,9 +96,10 @@ export default function CardMatch({ onClose, onLearned }: { onClose: () => void;
     }
   }, [onClose])
 
-  const reset = () => {
+  const reset = (lv: Level = level) => {
     if (wait.current) clearTimeout(wait.current)
-    setCards(deal())
+    setLevel(lv)
+    setCards(deal(LEVELS[lv].pairs))
     setUp([])
     setDone([])
     setMoves(0)
@@ -85,7 +108,15 @@ export default function CardMatch({ onClose, onLearned }: { onClose: () => void;
   }
 
   const flip = (c: Card) => {
-    if (won || up.length === 2 || up.includes(c.uid) || done.includes(c.id)) return
+    if (won || peek || miss || up.includes(c.uid) || done.includes(c.id)) return
+    // 같은 종류(개념끼리·설명끼리)를 또 누르면 틀린 것으로 치지 않고 선택만 바꾼다
+    if (up.length === 1) {
+      const first = cards.find((x) => x.uid === up[0])!
+      if (first.kind === c.kind) {
+        setUp([c.uid])
+        return
+      }
+    }
     const next = [...up, c.uid]
     setUp(next)
     if (next.length < 2) return
@@ -100,7 +131,7 @@ export default function CardMatch({ onClose, onLearned }: { onClose: () => void;
       wait.current = window.setTimeout(() => {
         setUp([])
         setMiss(false)
-      }, 900)
+      }, MISS_MS)
     }
   }
 
@@ -122,9 +153,16 @@ export default function CardMatch({ onClose, onLearned }: { onClose: () => void;
               {pad3(moves)}
             </span>
             <span className="match-left">
-              짝 {done.length}/{PAIR_COUNT}
+              짝 {done.length}/{pairCount}
             </span>
-            <button className="btn" onClick={reset}>
+            <select className="field level" value={level} onChange={(e) => reset(e.target.value as Level)} aria-label="난이도">
+              {(Object.keys(LEVELS) as Level[]).map((k) => (
+                <option key={k} value={k}>
+                  {LEVELS[k].label} ({LEVELS[k].pairs}쌍)
+                </option>
+              ))}
+            </select>
+            <button className="btn" onClick={() => reset()}>
               새 게임
             </button>
             <span className="led" title="걸린 시간(초)">
@@ -133,13 +171,13 @@ export default function CardMatch({ onClose, onLearned }: { onClose: () => void;
           </div>
           <div className="cards">
             {cards.map((c) => {
-              const shown = up.includes(c.uid) || done.includes(c.id)
+              const shown = peek || up.includes(c.uid) || done.includes(c.id)
               return (
                 <button
                   key={c.uid}
-                  className={`card${shown ? ' face' : ''}${done.includes(c.id) ? ' matched' : ''}${shown && miss && up.includes(c.uid) ? ' miss' : ''} ${c.kind}`}
+                  className={`card${shown ? ' face' : ''}${done.includes(c.id) ? ' matched' : ''}${miss && up.includes(c.uid) ? ' miss' : ''}${up.includes(c.uid) && !miss ? ' picked' : ''} ${c.kind}`}
                   onClick={() => flip(c)}
-                  aria-label={shown ? c.text : '뒤집힌 카드'}
+                  aria-label={shown ? c.text : c.kind === 'name' ? '뒤집힌 개념 카드' : '뒤집힌 설명 카드'}
                 >
                   {shown ? (
                     <>
@@ -148,7 +186,7 @@ export default function CardMatch({ onClose, onLearned }: { onClose: () => void;
                     </>
                   ) : (
                     <span className="card-back" aria-hidden>
-                      ?
+                      {c.kind === 'name' ? '개념' : '설명'}
                     </span>
                   )}
                 </button>
@@ -158,7 +196,9 @@ export default function CardMatch({ onClose, onLearned }: { onClose: () => void;
           <div className="game-foot">
             {won
               ? `완성! ${moves}번 만에 ${seconds}초. 맞힌 개념은 학습 진도에 반영됐어요.`
-              : '개념 카드와 그 설명 카드를 짝지으세요.'}
+              : peek
+                ? '잘 봐 두세요! 곧 카드가 뒤집힙니다.'
+                : '남색 개념 카드 하나와 청록 설명 카드 하나를 골라 짝지으세요.'}
           </div>
         </div>
       </div>
