@@ -25,9 +25,12 @@ export function buildMessages(question: string, hits: Hit[], weak: boolean): Cha
   const warn = weak
     ? '참고: 검색된 자료와 질문의 유사도가 낮습니다. 자료에 답이 없을 가능성이 큽니다.\n\n'
     : ''
+  // 작은 모델은 프롬프트 끝을 더 잘 따른다. "○○에 대해 설명해 줘"에서 인용을 빼먹던 4B(10/16) 대응으로 끝에 형식을 다시 적는다
+  const example = hits[0] ? `예: "…점수를 매긴다 [${hits[0].doc.id}]."` : ''
+  const reminder = `\n\n답변 형식: 자료에서 가져온 문장마다 끝에 자료 ID를 대괄호로 붙이세요. ${example}`
   return [
     { role: 'system', content: SYSTEM },
-    { role: 'user', content: `${warn}<자료>\n${context}\n</자료>\n\n<질문>\n${question}\n</질문>` },
+    { role: 'user', content: `${warn}<자료>\n${context}\n</자료>\n\n<질문>\n${question}\n</질문>${reminder}` },
   ]
 }
 
